@@ -133,6 +133,8 @@ public class InvoiceAssembler {
                         c.getId(), c.getNumber(), c.getTotalCents(), c.getIssueDate()))
             .toList(),
         cancels == null ? null : new InvoiceRefDto(cancels.getId(), cancels.getNumber()),
+        invoice.getReasonCode(),
+        invoice.getReasonText(),
         history.stream()
             .map(e -> new InvoiceHistoryDto(e.getKind(), e.getAt().toInstant(), e.getDetail()))
             .toList(),

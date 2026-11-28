@@ -26,9 +26,12 @@ import org.springframework.http.HttpStatusCode;
  * errors[]), EMPTY_INVOICE (422), INVOICE_NUMBER_CHANGED (409, {@code nextNumber}),
  * INVOICE_NOT_PAID (409), CREDIT_NOTE_NOT_DUPLICABLE (409), PDF_UNAVAILABLE (500). Codes de M15-10
  * (L5.4) : PAYMENT_NOT_FOUND (404), INVOICE_NOT_PAYABLE (409), AMOUNT_EXCEEDS_BALANCE (409, {@code
- * balanceDue} ou {@code refundDue} dans le problème), PAYMENT_NOT_CANCELLABLE (409). Une propriété
- * de problème ({@link #properties}) s'ajoute à la réponse ; une clé de message propre ({@link
- * #messageKey}) donne un texte adapté à la route.
+ * balanceDue} ou {@code refundDue} dans le problème), PAYMENT_NOT_CANCELLABLE (409). Codes de
+ * M15-11 : INVOICE_NOT_ISSUED, CREDIT_NOTE_NOT_CREDITABLE, INVOICE_VOID, LINE_ALREADY_CREDITED
+ * ({@code lineId}), CREDIT_NOTE_NUMBER_CHANGED ({@code nextNumber}) (409), TOO_MANY_EMAILS (429),
+ * EMAIL_NOT_SENT (503), et en VALIDATION_FAILED les codes de champ REASON_TEXT_REQUIRED et
+ * EMAIL_INVALID. Une propriété de problème ({@link #properties}) s'ajoute à la réponse ; une clé de
+ * message propre ({@link #messageKey}) donne un texte adapté à la route.
  */
 public class BillingException extends ProblemException {
 
@@ -310,6 +313,64 @@ public class BillingException extends ProblemException {
             409, "AMOUNT_EXCEEDS_BALANCE", null, null, "Le montant dépasse le remboursement dû.")
         .with("refundDue", refundDueCents)
         .message("AMOUNT_EXCEEDS_BALANCE.refund");
+  }
+
+  /**
+   * Le document n'est pas émis (M15-11) : un brouillon ne reçoit pas d'avoir et ne s'envoie pas.
+   */
+  public static BillingException invoiceNotIssued() {
+    return new BillingException(
+        409, "INVOICE_NOT_ISSUED", null, null, "Cette facture n'est pas encore émise.");
+  }
+
+  /** Un avoir ne reçoit pas d'avoir : seule une facture émise s'annule (M15-11). */
+  public static BillingException creditNoteNotCreditable() {
+    return new BillingException(
+        409, "CREDIT_NOTE_NOT_CREDITABLE", null, null, "Un avoir ne s'annule pas par un avoir.");
+  }
+
+  /** Facture déjà annulée en totalité par un avoir (L5.3). */
+  public static BillingException invoiceVoid() {
+    return new BillingException(
+        409, "INVOICE_VOID", null, null, "Cette facture est déjà annulée par un avoir.");
+  }
+
+  /** Ligne déjà annulée par un avoir (L3.3) ; {@code lineId} dans le problème. */
+  public static BillingException lineAlreadyCredited(UUID lineId) {
+    return new BillingException(
+            409, "LINE_ALREADY_CREDITED", null, null, "Cette ligne est déjà annulée par un avoir.")
+        .with("lineId", lineId.toString());
+  }
+
+  /**
+   * Le numéro d'avoir attendu n'est plus le suivant (G Q89, M15-11) : rien n'est émis ; {@code
+   * nextNumber} dans le problème.
+   */
+  public static BillingException creditNoteNumberChanged(String nextNumber) {
+    return new BillingException(
+            409, "CREDIT_NOTE_NUMBER_CHANGED", null, null, "Le numéro de l'avoir a changé.")
+        .with("nextNumber", nextNumber);
+  }
+
+  /**
+   * Plafond d'envois atteint (30 e-mails par heure et par praticien, G Q94) : 429 TOO_MANY_EMAILS,
+   * rien n'est envoyé ; {@code retryAfterSeconds} jusqu'à la sortie de la fenêtre.
+   */
+  public static BillingException tooManyEmails(long retryAfterSeconds) {
+    BillingException e =
+        new BillingException(
+            429, "TOO_MANY_EMAILS", null, null, "Trop d'envois : réessayez plus tard.");
+    e.retryAfterSeconds = Math.max(1, retryAfterSeconds);
+    return e;
+  }
+
+  /**
+   * Le serveur d'envoi a refusé le message ou ne répond pas (M15-11) : 503 EMAIL_NOT_SENT, rien
+   * n'est inscrit dans l'historique.
+   */
+  public static BillingException emailNotSent() {
+    return new BillingException(
+        503, "EMAIL_NOT_SENT", null, null, "L'e-mail n'a pas pu être envoyé.");
   }
 
   /** Un préfixe de numérotation change alors qu'un numéro a déjà été attribué (G Q89). */

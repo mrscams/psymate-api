@@ -38,7 +38,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * changent. Rendus à la demande, jamais rangés : le brouillon (filigrane « Brouillon », émetteur et
  * TVA des réglages du moment) et la facture acquittée ({@code variant=receipted} : titre « Facture
  * acquittée », tampon « Acquittée », paiements ; 409 INVOICE_NOT_PAID si elle n'est pas entièrement
- * réglée).
+ * réglée). Un avoir (M15-11) est rendu et rangé de même, à son émission, avec sa propre feuille
+ * ({@link #creditNoteSheet}).
  *
  * <p>La feuille est toujours en français (textes fixes {@code billing.pdf.*} de messages_fr),
  * quelle que soit la langue servie ; elle ne porte aucune donnée du dossier hormis les dates et les
@@ -217,17 +218,129 @@ public class InvoicePdfService {
                   iban(invoice.getPractitionerId(), issuer)));
       return new PdfFile(DRAFT_FILENAME, pdf);
     }
+    return new PdfFile(invoice.getNumber() + ".pdf", stored(invoice));
+  }
+
+  /**
+   * Fichier rangé à l'émission d'une facture ou d'un avoir, tel quel (servi par {@link #pdf} et
+   * joint à l'envoi par e-mail, M15-11) ; absent ou indéchiffrable : 500 PDF_UNAVAILABLE, sans
+   * nouveau rendu.
+   */
+  byte[] stored(Invoice invoice) {
     String key = invoice.getPdfStorageKey();
     if (key == null || !storage.exists(key)) {
       throw BillingException.pdfUnavailable();
     }
     try {
-      return new PdfFile(invoice.getNumber() + ".pdf", storage.get(key));
+      return storage.get(key);
     } catch (RuntimeException e) {
       // Fichier disparu entre-temps ou indéchiffrable : 500, sans clé ni contenu au journal.
       LOG.error("Invoice PDF read failed: {}", e.getClass().getName());
       throw BillingException.pdfUnavailable();
     }
+  }
+
+  // ---- avoir (M15-11)
+
+  /**
+   * PDF d'un avoir qui vient d'être émis (appelé dans la transaction de son émission) : rendu une
+   * fois, avec l'instantané de l'émetteur et les montants figés.
+   */
+  byte[] renderCreditNote(
+      Invoice creditNote, List<InvoiceLine> rows, BillingIssuer issuer, String cancelsNumber) {
+    return renderer.render(creditNoteSheet(creditNote, rows, issuer, cancelsNumber));
+  }
+
+  /**
+   * Feuille d'un avoir (maquette « Avoir » de la fiche 36) : titre « Avoir » et numéro,
+   * destinataire de la facture annulée, date, « Annule la facture N° … », motif, lignes annulées
+   * (prix unitaire de la ligne d'origine, montant de l'avoir, négatif), totaux négatifs,
+   * remboursement dû s'il y en a un, mention de TVA et mention de bas de page ; ni modalités de
+   * règlement ni IBAN (un avoir ne se règle pas). Pure hormis les textes fixes : testée
+   * unitairement.
+   */
+  InvoiceSheet creditNoteSheet(
+      Invoice creditNote, List<InvoiceLine> rows, BillingIssuer issuer, String cancelsNumber) {
+    boolean liable = InvoiceTotals.LIABLE.equals(issuer.vatRegime());
+    List<InvoiceSheet.Meta> meta = new ArrayList<>();
+    meta.add(new InvoiceSheet.Meta(text("issueDate"), LONG_DATE.format(creditNote.getIssueDate())));
+    meta.add(new InvoiceSheet.Meta(text("cancels"), cancelsNumber == null ? "" : cancelsNumber));
+    meta.add(
+        new InvoiceSheet.Meta(
+            text("reason"), reason(creditNote.getReasonCode(), creditNote.getReasonText())));
+
+    List<String> columns =
+        List.of(
+            text("column.date"),
+            text("column.label"),
+            text("column.quantity"),
+            text(liable ? "column.unitPrice.ht" : "column.unitPrice"),
+            text(liable ? "column.amount.ht" : "column.amount"));
+    List<InvoiceSheet.Row> sheetRows =
+        rows.stream()
+            .map(
+                l ->
+                    new InvoiceSheet.Row(
+                        l.getOccurredOn() == null ? "" : SHORT_DATE.format(l.getOccurredOn()),
+                        l.getLabel(),
+                        Integer.toString(l.getQuantity()),
+                        // Prix de la ligne annulée ; le montant, lui, est celui de l'avoir.
+                        euros(-(long) l.getUnitPriceCents()),
+                        euros(l.getAmountCents())))
+            .toList();
+
+    InvoiceTotals totals = frozenTotals(creditNote);
+    List<InvoiceSheet.Total> sheetTotals = new ArrayList<>();
+    if (liable) {
+      sheetTotals.add(new InvoiceSheet.Total(text("subtotal.ht"), euros(totals.subtotal()), false));
+      sheetTotals.add(
+          new InvoiceSheet.Total(
+              text("vat").replace("{rate}", rate(issuer.vatRateBp())), euros(totals.vat()), false));
+      sheetTotals.add(new InvoiceSheet.Total(text("total.ttc"), euros(totals.total()), true));
+    } else {
+      sheetTotals.add(new InvoiceSheet.Total(text("total"), euros(totals.total()), true));
+    }
+    if (creditNote.getRefundDueCents() > 0L) {
+      sheetTotals.add(
+          new InvoiceSheet.Total(text("refundDue"), euros(creditNote.getRefundDueCents()), false));
+    }
+
+    List<String> legal = new ArrayList<>();
+    if (issuer.vatMention() != null && !issuer.vatMention().isBlank()) {
+      legal.add(sentence(issuer.vatMention()));
+    }
+    if (creditNote.getFooterNote() != null && !creditNote.getFooterNote().isBlank()) {
+      legal.add(creditNote.getFooterNote().strip());
+    }
+    return new InvoiceSheet(
+        null,
+        issuer.name() == null ? "" : issuer.name(),
+        issuerLines(issuer),
+        text("title.creditNote"),
+        text("number").replace("{number}", creditNote.getNumber()),
+        text("recipient"),
+        creditNote.getRecipientName() == null ? "" : creditNote.getRecipientName(),
+        splitLines(creditNote.getRecipientAddress()),
+        meta,
+        columns,
+        sheetRows,
+        sheetTotals,
+        legal,
+        null,
+        footer(issuer));
+  }
+
+  /**
+   * Motif imprimé : libellé du code (« Séance annulée »), suivi du texte s'il y en a un ; pour
+   * {@code other}, le texte seul.
+   */
+  String reason(String code, String reasonText) {
+    String detail = reasonText == null || reasonText.isBlank() ? null : reasonText.strip();
+    if (code == null || Invoice.REASON_OTHER.equals(code)) {
+      return detail != null ? detail : text("reason.other");
+    }
+    String label = text("reason." + code);
+    return detail == null ? label : label + " : " + detail;
   }
 
   /** {@code variant} : absent ou vide, ou {@code receipted} ; 422 variant INVALID_VALUE sinon. */

@@ -238,6 +238,105 @@ class InvoicePdfServiceTest {
     assertThat(InvoicePdfRenderer.esc("a\u0001b")).isEqualTo("ab");
   }
 
+  @Test
+  void aCreditNoteSheetShowsWhatItCancelsTheReasonAndNegativeAmounts() {
+    Invoice invoice = draft();
+    invoice.issue(
+        "F-2026-0138",
+        issuer("health_exempt", null, true).toSnapshot(),
+        DAY,
+        InvoiceTotals.ofSubtotal(12_000, "health_exempt", null),
+        "billing/invoice/x.pdf",
+        NOW);
+    InvoiceLine source = line(invoice, 6000, 1);
+    Invoice note =
+        Invoice.creditNote(
+            UUID.randomUUID(),
+            invoice,
+            "AV-2026-0003",
+            LocalDate.of(2026, 11, 28),
+            null,
+            "session_cancelled",
+            "facturée à tort",
+            issuer("health_exempt", null, false).toSnapshot(),
+            com.psymate.billing.model.CreditNoteAmounts.of(
+                0, 12_000, 0, 0, 0, 6000, false, "health_exempt", null),
+            "billing/invoice/y.pdf",
+            NOW);
+    InvoiceLine credited = InvoiceLine.creditOf(UUID.randomUUID(), note.getId(), 1, source);
+
+    InvoiceSheet sheet =
+        service.creditNoteSheet(
+            note,
+            List.of(credited),
+            BillingIssuer.fromSnapshot(note.getIssuerSnapshot()),
+            "F-2026-0138");
+    assertThat(sheet.title()).isEqualTo("Avoir");
+    assertThat(sheet.number()).isEqualTo("N° AV-2026-0003");
+    assertThat(sheet.watermark()).isNull();
+    assertThat(sheet.stamp()).isNull();
+    assertThat(sheet.recipientName()).isEqualTo("Nour Khalil");
+    assertThat(sheet.meta())
+        .extracting(InvoiceSheet.Meta::label, InvoiceSheet.Meta::value)
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple("Date", "28 novembre 2026"),
+            org.assertj.core.groups.Tuple.tuple("Annule la facture", "F-2026-0138"),
+            org.assertj.core.groups.Tuple.tuple("Motif", "Séance annulée : facturée à tort"));
+    assertThat(sheet.rows())
+        .extracting(InvoiceSheet.Row::unitPrice, InvoiceSheet.Row::amount)
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple("60,00" + NBSP + "€", "-60,00" + NBSP + "€"));
+    assertThat(sheet.totals())
+        .extracting(InvoiceSheet.Total::label, InvoiceSheet.Total::amount)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple("Total", "-60,00" + NBSP + "€"));
+    // Ni modalités ni IBAN : un avoir ne se règle pas.
+    assertThat(sheet.legal())
+        .containsExactly("TVA non applicable, article 261-4-1° du Code général des impôts.");
+    assertThat(service.reason("other", "  Geste commercial ")).isEqualTo("Geste commercial");
+    assertThat(service.reason("wrong_amount", null)).isEqualTo("Montant erroné");
+    assertThat(service.reason("wrong_recipient", " ")).isEqualTo("Erreur de destinataire");
+  }
+
+  @Test
+  void aCreditNoteSheetShowsTheRefundDueWhenThereIsOne() {
+    Invoice invoice = draft();
+    invoice.issue(
+        "F-2026-0139",
+        issuer("liable", 2000, false).toSnapshot(),
+        DAY,
+        InvoiceTotals.ofSubtotal(6000, "liable", 2000),
+        "billing/invoice/x.pdf",
+        NOW);
+    Invoice note =
+        Invoice.creditNote(
+            UUID.randomUUID(),
+            invoice,
+            "AV-2026-0004",
+            LocalDate.of(2026, 11, 28),
+            null,
+            "wrong_amount",
+            null,
+            issuer("liable", 2000, false).toSnapshot(),
+            com.psymate.billing.model.CreditNoteAmounts.of(
+                1200, 7200, 7200, 0, 0, 6000, true, "liable", 2000),
+            "billing/invoice/y.pdf",
+            NOW);
+    InvoiceSheet sheet =
+        service.creditNoteSheet(
+            note,
+            List.of(
+                InvoiceLine.creditOf(UUID.randomUUID(), note.getId(), 1, line(invoice, 6000, 1))),
+            BillingIssuer.fromSnapshot(note.getIssuerSnapshot()),
+            "F-2026-0139");
+    assertThat(sheet.totals())
+        .extracting(InvoiceSheet.Total::label, InvoiceSheet.Total::amount)
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple("Total HT", "-60,00" + NBSP + "€"),
+            org.assertj.core.groups.Tuple.tuple("TVA 20" + NBSP + "%", "-12,00" + NBSP + "€"),
+            org.assertj.core.groups.Tuple.tuple("Total TTC", "-72,00" + NBSP + "€"),
+            org.assertj.core.groups.Tuple.tuple("À rembourser", "72,00" + NBSP + "€"));
+  }
+
   private static Invoice draft() {
     return Invoice.draft(
         UUID.randomUUID(),

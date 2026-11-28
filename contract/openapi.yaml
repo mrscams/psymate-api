@@ -1806,6 +1806,53 @@ components:
       - modality
       - startsAt
       type: object
+    CreateCreditNoteRequest:
+      description: 'Avoir sur une facture émise : portée, lignes annulées, motif et numéro attendu. Tout autre champ est refusé (UNKNOWN_FIELD).'
+      properties:
+        expectedNumber:
+          description: 'Numéro d''avoir que le praticien a vu (numbering.nextCreditNoteNumber des réglages). S''il n''est plus le suivant de la suite : 409 CREDIT_NOTE_NUMBER_CHANGED, rien n''est émis.'
+          example: AV-2026-0001
+          maxLength: 30
+          minLength: 0
+          type: string
+        lineIds:
+          description: 'Portée lines : identifiants des lignes de la facture à annuler (1 à 300, sans doublon, aucune déjà créditée). Portée full : absent, null ou vide.'
+          items:
+            format: uuid
+            type: string
+          maxItems: 300
+          minItems: 0
+          type: array
+        reasonCode:
+          description: 'Motif : session_cancelled (séance annulée), wrong_amount (montant erroné), wrong_recipient (erreur de destinataire), other (reasonText obligatoire).'
+          enum:
+          - session_cancelled
+          - wrong_amount
+          - wrong_recipient
+          - other
+          example: session_cancelled
+          minLength: 1
+          pattern: session_cancelled|wrong_amount|wrong_recipient|other
+          type: string
+        reasonText:
+          description: Texte du motif, imprimé sur l'avoir, 300 caractères au plus ; obligatoire avec other (REASON_TEXT_REQUIRED).
+          maxLength: 300
+          minLength: 0
+          type: string
+        scope:
+          description: 'full : toutes les lignes encore non créditées ; lines : les lignes de lineIds, entières.'
+          enum:
+          - full
+          - lines
+          example: lines
+          minLength: 1
+          pattern: full|lines
+          type: string
+      required:
+      - expectedNumber
+      - reasonCode
+      - scope
+      type: object
     CreateEmotionRequest:
       description: Création d'une émotion personnalisée.
       properties:
@@ -3763,8 +3810,8 @@ components:
           example: AV-2026-0003
           type: string
         total:
-          description: Total de l'avoir en centimes.
-          example: 6000
+          description: Total de l'avoir en centimes, négatif.
+          example: -6000
           format: int64
           type: integer
       type: object
@@ -3786,12 +3833,12 @@ components:
           description: Numéro du dernier avoir émis sur cette facture. Null sans avoir.
           type: string
         creditNotes:
-          description: Avoirs émis sur cette facture (M15-11).
+          description: Avoirs émis sur cette facture, par date d'émission puis numéro.
           items:
             $ref: '#/components/schemas/InvoiceCreditNoteRefDto'
           type: array
         credited:
-          description: Total crédité par avoir en centimes (M15-11).
+          description: Total crédité par les avoirs émis sur cette facture, en centimes, positif ; 0 pour un avoir.
           example: 0
           format: int64
           type: integer
@@ -3873,11 +3920,23 @@ components:
           items:
             $ref: '#/components/schemas/BillingPaymentDto'
           type: array
+        reasonCode:
+          description: 'Pour un avoir : motif, session_cancelled, wrong_amount, wrong_recipient ou other. Null pour une facture.'
+          enum:
+          - session_cancelled
+          - wrong_amount
+          - wrong_recipient
+          - other
+          example: session_cancelled
+          type: string
+        reasonText:
+          description: 'Pour un avoir : texte du motif. Null sans texte et pour une facture.'
+          type: string
         recipient:
           $ref: '#/components/schemas/InvoiceRecipientDto'
           description: Destinataire.
         refundDue:
-          description: 'Pour un avoir : montant encore à rembourser en centimes, remboursements non annulés déduits (M15-10, M15-11).'
+          description: 'Pour un avoir : montant encore à rembourser en centimes, positif : ce que l''avoir dépassait du reste dû de la facture à son émission, remboursements non annulés déduits. 0 pour une facture.'
           example: 0
           format: int64
           type: integer
@@ -3896,12 +3955,12 @@ components:
           $ref: '#/components/schemas/InvoiceSubjectDto'
           description: Ce que la facture couvre.
         subtotal:
-          description: Sous-total (somme des lignes) en centimes.
+          description: Sous-total (somme des lignes) en centimes ; négatif pour un avoir.
           example: 18000
           format: int64
           type: integer
         total:
-          description: Total en centimes.
+          description: Total en centimes ; négatif pour un avoir (il retire ce montant de la facture annulée).
           example: 18000
           format: int64
           type: integer
@@ -3910,7 +3969,7 @@ components:
           format: date-time
           type: string
         vat:
-          description: TVA en centimes, 0 hors régime assujetti.
+          description: TVA en centimes, 0 hors régime assujetti ; négative pour un avoir.
           example: 0
           format: int64
           type: integer
@@ -3985,12 +4044,12 @@ components:
       description: 'Ligne de facture. Aucun texte clinique : une date et une désignation. Montants en centimes d''euro entiers.'
       properties:
         amount:
-          description: 'Montant : quantité × prix unitaire, en centimes.'
+          description: 'Montant : quantité × prix unitaire, en centimes ; sur un avoir, l''opposé du montant de la ligne annulée (négatif pour une ligne de séance).'
           example: 6000
           format: int64
           type: integer
         credited:
-          description: Ligne annulée par un avoir (M15-11).
+          description: Ligne d'une facture annulée par un avoir ; toujours faux sur un avoir.
           type: boolean
         id:
           description: Identifiant de la ligne (change quand les lignes sont remplacées).
@@ -4024,7 +4083,7 @@ components:
           format: uuid
           type: string
         unitPrice:
-          description: Prix unitaire en centimes ; négatif pour une remise.
+          description: Prix unitaire en centimes ; négatif pour une remise ; sur un avoir, l'opposé du prix de la ligne annulée.
           example: 6000
           format: int32
           type: integer
@@ -4217,7 +4276,7 @@ components:
           $ref: '#/components/schemas/InvoiceSubjectDto'
           description: Ce que la facture couvre.
         total:
-          description: Total en centimes (sous-total plus TVA). Pour un brouillon, TVA calculée avec les réglages du moment.
+          description: Total en centimes (sous-total plus TVA). Pour un brouillon, TVA calculée avec les réglages du moment. Négatif pour un avoir.
           example: 18000
           format: int64
           type: integer
@@ -6356,6 +6415,40 @@ components:
           example: 2
           format: int32
           type: integer
+      type: object
+    SendInvoiceRequest:
+      description: 'Envoi par e-mail : destinataire, objet, message et modèle utilisé. Tout autre champ est refusé (UNKNOWN_FIELD).'
+      properties:
+        body:
+          description: Message, 5 000 caractères au plus, envoyé tel quel en texte brut (variables remplacées), sans rien d'autre que le PDF joint.
+          maxLength: 5000
+          minLength: 0
+          type: string
+        subject:
+          description: Objet, 200 caractères au plus, sur une seule ligne. Les variables {numéro}, {montant}, {reste dû} et {échéance} sont remplacées à l'envoi.
+          example: Facture {numéro}
+          maxLength: 200
+          minLength: 0
+          type: string
+        template:
+          description: 'Modèle de départ : invoice (envoi) ou reminder (relance) ; inscrit dans l''historique.'
+          enum:
+          - invoice
+          - reminder
+          example: invoice
+          minLength: 1
+          pattern: invoice|reminder
+          type: string
+        to:
+          description: Adresse du destinataire, une seule, 320 caractères au plus (EMAIL_INVALID sinon, ou si elle est absente).
+          example: patient@example.test
+          maxLength: 320
+          type: string
+      required:
+      - body
+      - subject
+      - template
+      - to
       type: object
     SessionResponse:
       description: État courant de la session du praticien connecté.
@@ -10924,6 +11017,89 @@ paths:
       summary: Modifie un brouillon
       tags:
       - 'Facturation : factures'
+  /api/invoices/{id}/credit-notes:
+    post:
+      description: 'Session praticien. Avoir émis d''emblée (pas de brouillon d''avoir), en une transaction : numéro attribué dans la suite des avoirs du praticien et de l''année du jour (Europe/Paris), à condition que expectedNumber soit encore le suivant ; date d''émission aujourd''hui ; destinataire de la facture ; émetteur du moment avec la TVA de la facture ; une ligne par ligne annulée (même désignation, date, quantité ; prix unitaire et montant opposés, donc négatifs pour une séance) ; total négatif ; refundDue = ce que l''avoir dépasse du reste dû de la facture (à rembourser par POST /api/invoices/{avoir}/payments). Portée full : toutes les lignes encore non créditées ; lines : les lignes de lineIds, entières. Sur la facture d''origine, seuls credited, le statut (void quand plus aucune ligne ne reste) et updatedAt changent ; historique credit_note_issued (et voided) ; les séances des lignes annulées reviennent à facturer. Le PDF est rendu une fois, maintenant, et rangé chiffré. Un paiement de la facture ne s''annule plus ensuite (409 PAYMENT_NOT_CANCELLABLE). Répond l''avoir (forme Invoice, kind credit_note, status issued).'
+      operationId: createCreditNote
+      parameters:
+      - description: Identifiant de la facture à annuler.
+        example: 3f8e2b1a-6c4d-4e57-9a0b-1d2c3e4f5a6b
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCreditNoteRequest'
+        required: true
+      responses:
+        '201':
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/InvoiceDto'
+          description: Avoir émis.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'MALFORMED_REQUEST : identifiant qui n''est pas un UUID, ou corps JSON illisible.'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'UNAUTHENTICATED : aucune session valide (cookie absent, expiré ou révoqué).'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'INVOICE_NOT_FOUND : facture inexistante ou d''un autre praticien.'
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'INVOICE_NOT_ISSUED : la facture est un brouillon. CREDIT_NOTE_NOT_CREDITABLE : le document est un avoir. INVOICE_VOID : la facture est déjà annulée par un avoir. LINE_ALREADY_CREDITED : une ligne demandée est déjà annulée (lineId dans le problème). CREDIT_NOTE_NUMBER_CHANGED : expectedNumber n''est plus le suivant (nextNumber dans le problème) ; rien n''est émis.'
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'VALIDATION_FAILED avec errors[] : scope REQUIRED ou INVALID_VALUE ; lineIds REQUIRED (portée lines sans lineIds), OUT_OF_RANGE (vide, ou plus de 300), INVALID_VALUE (portée full avec des lignes, ou avoir partiel dont le sous-total n''est pas positif ou qui dépasserait le total de la facture) ; lineIds[i] INVALID_VALUE (doublon, ou ligne d''une autre facture), REQUIRED ou INVALID_FORMAT ; reasonCode REQUIRED ou INVALID_VALUE ; reasonText REASON_TEXT_REQUIRED (motif other sans texte) ou OUT_OF_RANGE (300) ; expectedNumber REQUIRED ou OUT_OF_RANGE (30) ; UNKNOWN_FIELD.'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : limite de débit atteinte (en-tête Retry-After et champ retryAfterSeconds, en secondes).'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai.
+              schema:
+                format: int32
+                type: integer
+        '500':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'PDF_UNAVAILABLE : le PDF de l''avoir n''a pas pu être produit ; rien n''est émis.'
+      summary: Émet un avoir sur une facture
+      tags:
+      - 'Facturation : factures'
   /api/invoices/{id}/duplicate:
     post:
       description: 'Session praticien. Nouveau brouillon du même patient avec les mêmes lignes (désignation, date, prestation, quantité, prix unitaire) mais sans leurs séances : aucune séance ne change d''état. Destinataire par défaut, date du jour, échéance et mention des réglages, montants recalculés ; historique draft_created avec duplicateOf. La facture d''origine, brouillon, émise ou annulée, ne change pas. Répond le brouillon créé.'
@@ -11233,6 +11409,91 @@ paths:
                 $ref: '#/components/schemas/ProblemDetail'
           description: 'PDF_UNAVAILABLE : le PDF n''a pas pu être produit ou relu.'
       summary: Télécharge le PDF d'une facture
+      tags:
+      - 'Facturation : factures'
+  /api/invoices/{id}/send:
+    post:
+      description: 'Session praticien. Envoi immédiat (synchrone) par le serveur d''envoi de l''application : expéditeur technique de PsyMate, nom affiché « {praticien} via PsyMate », Reply-To = e-mail affiché des réglages (sinon celui du compte ; aucun Reply-To s''il n''y en a pas), objet et message tels que validés par le praticien, en texte brut, variables {numéro}, {montant}, {reste dû}, {échéance} remplacées (montants en euros à virgule, échéance JJ/MM/AAAA ; pour un avoir, montant négatif et reste dû 0), le PDF rangé à l''émission en pièce jointe ({numéro}.pdf), et rien d''autre. Une facture émise ou annulée et un avoir s''envoient ; un brouillon non. 30 envois par heure et par praticien au plus (chaque tentative compte). L''envoi réussi est inscrit dans l''historique (sent, avec l''adresse et le modèle). 202 sans corps.'
+      operationId: sendInvoice
+      parameters:
+      - description: Identifiant de la facture ou de l'avoir.
+        example: 3f8e2b1a-6c4d-4e57-9a0b-1d2c3e4f5a6b
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendInvoiceRequest'
+        required: true
+      responses:
+        '202':
+          description: E-mail remis au serveur d'envoi.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'MALFORMED_REQUEST : identifiant qui n''est pas un UUID, ou corps JSON illisible.'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'UNAUTHENTICATED : aucune session valide (cookie absent, expiré ou révoqué).'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'INVOICE_NOT_FOUND : document inexistant ou d''un autre praticien.'
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'INVOICE_NOT_ISSUED : un brouillon ne s''envoie pas.'
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'VALIDATION_FAILED avec errors[] : to EMAIL_INVALID (absente, mal formée, plusieurs adresses, plus de 320 caractères) ; subject REQUIRED, OUT_OF_RANGE (200) ou INVALID_VALUE (saut de ligne) ; body REQUIRED ou OUT_OF_RANGE (5000) ; template REQUIRED ou INVALID_VALUE ; UNKNOWN_FIELD.'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'TOO_MANY_EMAILS : 30 envois dans l''heure ; en-tête Retry-After et retryAfterSeconds (secondes). Rien n''est envoyé. RATE_LIMITED : limite de débit atteinte (en-tête Retry-After et champ retryAfterSeconds, en secondes).'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai.
+              schema:
+                format: int32
+                type: integer
+        '500':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'PDF_UNAVAILABLE : le PDF rangé du document est illisible ; rien n''est envoyé.'
+        '503':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'EMAIL_NOT_SENT : le serveur d''envoi a refusé le message ou ne répond pas ; rien n''est inscrit dans l''historique.'
+      summary: Envoie une facture ou un avoir par e-mail
       tags:
       - 'Facturation : factures'
   /api/links/{id}:

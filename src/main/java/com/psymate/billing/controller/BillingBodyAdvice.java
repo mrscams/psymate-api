@@ -5,10 +5,12 @@ import com.psymate.billing.dto.BillingIbanRequest;
 import com.psymate.billing.dto.BillingProfileRequest;
 import com.psymate.billing.dto.BillingSettingsRequest;
 import com.psymate.billing.dto.CreateBillingServiceRequest;
+import com.psymate.billing.dto.CreateCreditNoteRequest;
 import com.psymate.billing.dto.CreateInvoiceBatchRequest;
 import com.psymate.billing.dto.CreateInvoiceRequest;
 import com.psymate.billing.dto.IssueInvoiceRequest;
 import com.psymate.billing.dto.RecordPaymentRequest;
+import com.psymate.billing.dto.SendInvoiceRequest;
 import com.psymate.billing.dto.UpdateBillableSessionRequest;
 import com.psymate.billing.dto.UpdateBillingServiceRequest;
 import com.psymate.billing.dto.UpdateInvoiceRequest;
@@ -202,7 +204,22 @@ class BillingBodyAdvice extends RequestBodyAdviceAdapter {
                   "mode", Field.TEXT,
                   "receivedOn", Field.TEXT,
                   "reference", Field.TEXT,
-                  "note", Field.TEXT)));
+                  "note", Field.TEXT)),
+          Map.entry(
+              CreateCreditNoteRequest.class,
+              Map.of(
+                  "scope", Field.TEXT,
+                  "lineIds", Field.TEXT_LIST,
+                  "reasonCode", Field.TEXT,
+                  "reasonText", Field.TEXT,
+                  "expectedNumber", Field.TEXT)),
+          Map.entry(
+              SendInvoiceRequest.class,
+              Map.of(
+                  "to", Field.TEXT,
+                  "subject", Field.TEXT,
+                  "body", Field.TEXT,
+                  "template", Field.TEXT)));
 
   private final JsonMapper json;
   private final BillingMessages messages;

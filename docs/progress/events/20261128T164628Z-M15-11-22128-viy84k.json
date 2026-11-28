@@ -1,0 +1,9 @@
+{
+  "at": "2026-11-28T16:46:28.379Z",
+  "task": "M15-11",
+  "agent": "backend-module-dev",
+  "status": "in-progress",
+  "summary": "Avoirs et envoi par e-mail",
+  "branch": "m15-11-credit-notes",
+  "checkout": "m15-05-billing-socle-4a7edd"
+}

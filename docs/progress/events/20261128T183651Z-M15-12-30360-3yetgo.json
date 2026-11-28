@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-28T18:36:51.028Z",
+  "task": "M15-12",
+  "agent": "seed-perf",
+  "status": "done",
+  "summary": "Seed de la facturation (Claire, Karim) : chaque statut, chaque mode, avoirs ; rejeu sans changement",
+  "notes": "billableWithoutRate 0 voulu ; tag contract-v0.17.0 apres fusion",
+  "next": "Tag contract-v0.17.0 ; web M15-14",
+  "pr": "https://github.com/mrscams/psymate-api/pull/128",
+  "branch": "m15-12-billing-seed",
+  "checkout": "m15-05-billing-socle-4a7edd"
+}

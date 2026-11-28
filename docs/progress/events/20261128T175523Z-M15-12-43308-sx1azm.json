@@ -1,0 +1,9 @@
+{
+  "at": "2026-11-28T17:55:23.209Z",
+  "task": "M15-12",
+  "agent": "seed-perf",
+  "status": "in-progress",
+  "summary": "Seed de la facturation, tag du contrat",
+  "branch": "m15-12-billing-seed",
+  "checkout": "m15-05-billing-socle-4a7edd"
+}

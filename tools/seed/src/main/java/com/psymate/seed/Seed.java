@@ -105,6 +105,7 @@ public final class Seed {
         pretty(summary.elapsed()));
 
     BookingSeeder.Result booking = null;
+    Set<Practitioner> billingWritten = Set.of();
     ArabicSeeder arabicSeeder = null;
     ArabicSeeder.Result arabic = null;
     if (!"demo".equals(size)) {
@@ -117,6 +118,7 @@ public final class Seed {
       arabicSeeder = new ArabicSeeder(accounts);
       arabic = arabicSeeder.seed();
       out.println(arabic.describe());
+      billingWritten = seedBilling(plan, runner, accounts, workers, out);
     }
 
     Map<String, ApiClient> toCheck = new LinkedHashMap<>();
@@ -128,9 +130,68 @@ public final class Seed {
     }
     Verifier.Report report = Verifier.verify(toCheck);
     out.println(report.describe());
-    return report.ok() && (booking == null || booking.ok()) && (arabic == null || arabic.ok())
+    boolean billingOk = true;
+    if (!"demo".equals(size)) {
+      for (Practitioner who : owners(plan)) {
+        Verifier.BillingReport billing =
+            Verifier.verifyBilling(
+                Accounts.of(who).firstName(), runner.mainClient(who), billingWritten.contains(who));
+        out.println(billing.describe());
+        billingOk &= billing.ok();
+      }
+    }
+    return report.ok()
+            && (booking == null || booking.ok())
+            && (arabic == null || arabic.ok())
+            && billingOk
         ? 0
         : 1;
+  }
+
+  private static Set<Practitioner> owners(Plan plan) {
+    Set<Practitioner> owners = new TreeSet<>();
+    plan.patients().forEach(p -> owners.add(p.practitioner()));
+    return owners;
+  }
+
+  // ---- facturation (M15-12)
+
+  /**
+   * Facturation de démonstration de chaque praticien du plan, par l'API (BillingSeeder).
+   *
+   * @return les praticiens dont les factures ont été écrites par ce passage
+   */
+  private static Set<Practitioner> seedBilling(
+      Plan plan, Runner runner, Accounts accounts, int workers, PrintStream out) {
+    LocalDate today = LocalDate.now(BillingScenario.ZONE);
+    Set<Practitioner> written = new TreeSet<>();
+    for (Practitioner who : owners(plan)) {
+      BillingSeeder.Result result =
+          BillingSeeder.seed(
+              who,
+              transport(runner.mainClient(who)),
+              () -> transport(accounts.login(who)),
+              workers,
+              today);
+      out.println(result.describe() + ".");
+      if (result.invoicesWritten()) {
+        written.add(who);
+      }
+    }
+    return written;
+  }
+
+  /** Transport du seed sur une session HTTP : GET, POST, PUT, PATCH, DELETE. */
+  static StepExecutor.Transport transport(ApiClient api) {
+    return (method, path, body) ->
+        switch (method) {
+          case "GET" -> api.get(path);
+          case "POST" -> api.post(path, body);
+          case "PUT" -> api.put(path, body);
+          case "PATCH" -> api.patch(path, body);
+          case "DELETE" -> api.delete(path);
+          default -> throw new IllegalArgumentException(method);
+        };
   }
 
   // ---- agenda (M11-09)

@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-28T17:50:13.441Z",
+  "task": "M15-11",
+  "agent": "backend-module-dev",
+  "status": "done",
+  "summary": "Avoirs (full/lines, numerotation, refundDue, void) et envoi par e-mail (Mailpit, 30/h)",
+  "notes": "Ecarts en L5.6 ; delais SMTP a regler hors M15 (L10)",
+  "next": "M15-12",
+  "pr": "https://github.com/mrscams/psymate-api/pull/127",
+  "branch": "m15-11-credit-notes",
+  "checkout": "m15-05-billing-socle-4a7edd"
+}

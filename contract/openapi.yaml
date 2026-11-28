@@ -4983,7 +4983,6 @@ components:
         rateSource:
           description: 'Origine du tarif : patient, service ou none (session n''apparaît pas ici : aucun montant fixé sur une séance n''entre dans le tarif commun).'
           enum:
-          - session
           - patient
           - service
           - none
@@ -15866,7 +15865,7 @@ paths:
       - 'Facturation : paiements'
   /api/payments/{id}/cancel:
     post:
-      description: 'Session praticien. Pose cancelledAt ; la ligne reste (aucun paiement n''est supprimé) ; le reste dû de la facture (ou le remboursement dû de l''avoir) revient ; historique payment_cancelled. Idempotent : un paiement déjà annulé est répondu tel quel. Répond le paiement annulé.'
+      description: 'Session praticien. Pose cancelledAt ; la ligne reste (aucun paiement n''est supprimé) ; le reste dû de la facture (ou le remboursement dû de l''avoir) revient ; historique payment_cancelled. Idempotent : un paiement déjà annulé est répondu tel quel. Un paiement (kind payment) d''une facture qui porte un avoir émis ne s''annule plus ; un remboursement s''annule toujours. Répond le paiement annulé.'
       operationId: cancelPayment
       parameters:
       - description: Identifiant du paiement.
@@ -15908,6 +15907,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
           description: 'PAYMENT_NOT_FOUND : paiement inexistant ou d''un autre praticien.'
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'PAYMENT_NOT_CANCELLABLE : paiement d''une facture qui porte un avoir émis (le remboursement dû de l''avoir en tient compte) ; rien ne change.'
         '429':
           content:
             application/problem+json:

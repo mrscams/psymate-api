@@ -26,9 +26,9 @@ import org.springframework.http.HttpStatusCode;
  * errors[]), EMPTY_INVOICE (422), INVOICE_NUMBER_CHANGED (409, {@code nextNumber}),
  * INVOICE_NOT_PAID (409), CREDIT_NOTE_NOT_DUPLICABLE (409), PDF_UNAVAILABLE (500). Codes de M15-10
  * (L5.4) : PAYMENT_NOT_FOUND (404), INVOICE_NOT_PAYABLE (409), AMOUNT_EXCEEDS_BALANCE (409, {@code
- * balanceDue} ou {@code refundDue} dans le problème). Une propriété de problème ({@link
- * #properties}) s'ajoute à la réponse ; une clé de message propre ({@link #messageKey}) donne un
- * texte adapté à la route.
+ * balanceDue} ou {@code refundDue} dans le problème), PAYMENT_NOT_CANCELLABLE (409). Une propriété
+ * de problème ({@link #properties}) s'ajoute à la réponse ; une clé de message propre ({@link
+ * #messageKey}) donne un texte adapté à la route.
  */
 public class BillingException extends ProblemException {
 
@@ -267,6 +267,19 @@ public class BillingException extends ProblemException {
   /** Paiement inexistant ou d'un autre praticien (L5 : 404). */
   public static BillingException paymentNotFound() {
     return new BillingException(404, "PAYMENT_NOT_FOUND", null, null, "Paiement introuvable.");
+  }
+
+  /**
+   * Paiement d'une facture qui porte déjà un avoir émis (M15-10) : son annulation fausserait le
+   * remboursement dû de l'avoir ; rien ne change.
+   */
+  public static BillingException paymentNotCancellable() {
+    return new BillingException(
+        409,
+        "PAYMENT_NOT_CANCELLABLE",
+        null,
+        null,
+        "Ce paiement ne peut plus être annulé : la facture porte un avoir.");
   }
 
   /**

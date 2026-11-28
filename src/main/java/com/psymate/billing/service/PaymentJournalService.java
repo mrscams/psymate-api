@@ -65,7 +65,7 @@ public class PaymentJournalService {
   static final String FULL_NAME = "full_name";
 
   /** Marque d'ordre des octets UTF-8, en tête du CSV (lu correctement par un tableur). */
-  static final String BOM = "﻿";
+  static final String BOM = "\uFEFF";
 
   private static final DateTimeFormatter SHORT_DATE =
       DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);

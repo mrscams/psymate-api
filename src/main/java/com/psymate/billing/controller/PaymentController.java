@@ -126,8 +126,9 @@ class PaymentController {
           """
           Session praticien. Pose cancelledAt ; la ligne reste (aucun paiement n'est supprimé) ; \
           le reste dû de la facture (ou le remboursement dû de l'avoir) revient ; historique \
-          payment_cancelled. Idempotent : un paiement déjà annulé est répondu tel quel. Répond le \
-          paiement annulé.\
+          payment_cancelled. Idempotent : un paiement déjà annulé est répondu tel quel. Un \
+          paiement (kind payment) d'une facture qui porte un avoir émis ne s'annule plus ; un \
+          remboursement s'annule toujours. Répond le paiement annulé.\
           """)
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Paiement annulé."),
@@ -139,6 +140,13 @@ class PaymentController {
     @ApiResponse(
         responseCode = "404",
         description = PAYMENT_NOT_FOUND,
+        content =
+            @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemDetail.class))),
+    @ApiResponse(
+        responseCode = "409",
+        description =
+            "PAYMENT_NOT_CANCELLABLE : paiement d'une facture qui porte un avoir émis (le"
+                + " remboursement dû de l'avoir en tient compte) ; rien ne change.",
         content =
             @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemDetail.class)))
   })

@@ -79,6 +79,10 @@ class PaymentTest {
         .isEqualTo("partial");
     invoice.recordPayment(6000, NOW);
     assertThat(invoice.balanceDueCents()).isZero();
+    // Défense en profondeur : payé plus crédité ne dépasse jamais le total.
+    assertThatThrownBy(() -> invoice.recordPayment(1, NOW))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(invoice.getPaidCents()).isEqualTo(10_000);
     invoice.cancelPayment(4000, NOW);
     assertThat(invoice.balanceDueCents()).isEqualTo(4000);
     assertThatThrownBy(() -> invoice.cancelPayment(9000, NOW))

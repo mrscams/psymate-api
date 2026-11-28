@@ -351,13 +351,18 @@ public class Invoice implements Persistable<UUID> {
 
   /**
    * Paiement enregistré sur une facture émise (G Q90) : {@code paid_cents} tenu dans la même
-   * transaction que la ligne {@code payment}.
+   * transaction que la ligne {@code payment} ; payé plus crédité ne dépasse jamais le total.
    */
   public void recordPayment(long amountCents, OffsetDateTime now) {
     if (!ISSUED.equals(status) || !KIND_INVOICE.equals(kind)) {
       throw new IllegalStateException("paiement sur une facture qui n'est pas émise");
     }
-    this.paidCents = Math.addExact(this.paidCents, amountCents);
+    long paid = Math.addExact(this.paidCents, amountCents);
+    if (Math.addExact(paid, creditedCents) > totalCents) {
+      // Défense en profondeur : l'appelant a déjà répondu 409 AMOUNT_EXCEEDS_BALANCE.
+      throw new IllegalStateException("paiement au-delà du reste dû");
+    }
+    this.paidCents = paid;
     this.updatedAt = Objects.requireNonNull(now);
   }
 

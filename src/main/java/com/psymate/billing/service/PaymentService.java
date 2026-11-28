@@ -210,8 +210,10 @@ public class PaymentService {
    * Annule un paiement du praticien (404 PAYMENT_NOT_FOUND sinon) et le répond : {@code
    * cancelled_at} posé, {@code paid_cents} du document diminué (le reste dû revient), la ligne
    * gardée, événement {@code payment_cancelled}. Idempotent : un paiement déjà annulé est répondu
-   * tel quel, sans nouvel événement. Verrous : la facture d'abord, puis le paiement, comme
-   * l'enregistrement.
+   * tel quel, sans nouvel événement (avant tout autre contrôle). Un paiement ({@code kind payment})
+   * d'une facture qui porte un avoir émis ne s'annule pas (409 PAYMENT_NOT_CANCELLABLE) : le
+   * remboursement dû de l'avoir en dépend ; un remboursement, lui, s'annule toujours. Verrous : la
+   * facture d'abord (l'émission d'un avoir la verrouille aussi), puis le paiement.
    */
   @Transactional
   public BillingPaymentDto cancel(UUID paymentId) {
@@ -222,6 +224,16 @@ public class PaymentService {
         invoices.findForUpdate(invoiceId, me.id()).orElseThrow(BillingException::paymentNotFound);
     Payment payment =
         payments.findForUpdate(paymentId, me.id()).orElseThrow(BillingException::paymentNotFound);
+    if (payment.isCancelled()) {
+      return assembler.toDto(payment, invoice.getNumber());
+    }
+    if (!payment.isRefund()
+        && invoices.existsByCancelsInvoiceIdAndPractitionerIdAndKindAndStatus(
+            invoice.getId(), me.id(), Invoice.KIND_CREDIT_NOTE, Invoice.ISSUED)) {
+      // Le remboursement dû d'un avoir a été calculé sur ce qui était payé : annuler un paiement
+      // après coup rembourserait de l'argent jamais reçu.
+      throw BillingException.paymentNotCancellable();
+    }
     OffsetDateTime now = now();
     if (payment.cancel(now)) {
       invoice.cancelPayment(payment.getAmountCents(), now);

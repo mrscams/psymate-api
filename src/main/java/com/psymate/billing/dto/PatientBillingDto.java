@@ -34,7 +34,7 @@ public record PatientBillingDto(
             description =
                 "Origine du tarif : patient, service ou none (session n'apparaît pas ici : aucun"
                     + " montant fixé sur une séance n'entre dans le tarif commun).",
-            allowableValues = {"session", "patient", "service", "none"})
+            allowableValues = {"patient", "service", "none"})
         String rateSource,
     @Schema(description = "Destinataire par défaut d'une nouvelle facture.")
         PatientBillingRecipientDto recipient) {}

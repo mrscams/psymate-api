@@ -22,6 +22,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -190,6 +195,69 @@ class PaymentIT {
     // Le reste dû est revenu : le paiement se ressaisit.
     pay(alice, invoice, 6000, "cheque", today, null, null).andExpect(status().isCreated());
     get(alice, invoice).andExpect(jsonPath("$.status").value("paid"));
+  }
+
+  @Test
+  void aPaymentOfAnInvoiceThatCarriesACreditNoteCannotBeCancelled() throws Exception {
+    UUID invoice = issuedInSql(alice, theo, 6000, today);
+    UUID kept = id(pay(alice, invoice, 3000, "cash", today, null, null).andReturn());
+    UUID early = id(pay(alice, invoice, 1000, "cash", today, null, null).andReturn());
+    cancel(alice, early).andExpect(status().isOk());
+    UUID creditNote = creditNoteInSql(alice, theo, invoice, 2000);
+
+    cancel(alice, kept)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("PAYMENT_NOT_CANCELLABLE"))
+        .andExpect(jsonPath("$.detail").isNotEmpty());
+    // Rien ne change : paiement valide, payé intact, aucun événement d'annulation de plus.
+    assertThat(
+            jdbc.queryForObject(
+                "select cancelled_at is null from payment where id = ?", Boolean.class, kept))
+        .isTrue();
+    assertThat(paidCents(invoice)).isEqualTo(3000);
+    assertThat(eventCount(invoice, "payment_cancelled")).isEqualTo(1);
+    // Un paiement déjà annulé reste idempotent, avant ce contrôle.
+    cancel(alice, early)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.cancelledAt").isNotEmpty());
+    // Un remboursement de l'avoir, lui, s'annule toujours.
+    UUID refund = id(pay(alice, creditNote, 2000, "transfer", today, null, null).andReturn());
+    cancel(alice, refund).andExpect(status().isOk());
+    assertThat(paidCents(creditNote)).isZero();
+  }
+
+  @Test
+  void twoPaymentsOfTheBalanceAtOnceGiveOne201AndOne409() throws Exception {
+    UUID invoice = issuedInSql(alice, theo, 6000, today);
+    CountDownLatch start = new CountDownLatch(1);
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      List<Future<Integer>> results = new ArrayList<>();
+      for (int i = 0; i < 2; i++) {
+        results.add(
+            pool.submit(
+                () -> {
+                  start.await();
+                  return pay(alice, invoice, 6000, "cash", today, null, null)
+                      .andReturn()
+                      .getResponse()
+                      .getStatus();
+                }));
+      }
+      start.countDown();
+      List<Integer> statuses = new ArrayList<>();
+      for (Future<Integer> f : results) {
+        statuses.add(f.get(60, TimeUnit.SECONDS));
+      }
+      assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+    } finally {
+      pool.shutdownNow();
+    }
+    assertThat(paidCents(invoice)).isEqualTo(6000);
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from payment where invoice_id = ?", Integer.class, invoice))
+        .isEqualTo(1);
   }
 
   @Test
@@ -465,6 +533,7 @@ class PaymentIT {
         journal(alice, "?from=" + today + "&to=" + today.minusDays(1)), "to", "OUT_OF_RANGE");
     expectFieldError(journal(alice, "?limit=0"), "limit", "OUT_OF_RANGE");
     expectFieldError(journal(alice, "?limit=101"), "limit", "OUT_OF_RANGE");
+    expectFieldError(journal(alice, "?limit=dix"), "limit", "INVALID_FORMAT");
     expectFieldError(journal(alice, "?cursor=pas-un-curseur"), "cursor", "INVALID_FORMAT");
     expectFieldError(journal(alice, "?from=28-11-2026"), "from", "INVALID_FORMAT");
     expectFieldError(journal(alice, "?to=hier"), "to", "INVALID_FORMAT");
@@ -557,7 +626,7 @@ class PaymentIT {
     String text = new String(bytes, StandardCharsets.UTF_8);
     assertThat(text)
         .isEqualTo(
-            "﻿Date;Numéro;Mode;Référence;Montant\r\n"
+            "\uFEFFDate;Numéro;Mode;Référence;Montant\r\n"
                 + SHORT.format(today.minusDays(2))
                 + ";"
                 + number
@@ -577,7 +646,7 @@ class PaymentIT {
                 .getContentAsByteArray(),
             StandardCharsets.UTF_8);
     assertThat(named)
-        .startsWith("﻿Date;Numéro;Nom;Mode;Référence;Montant\r\n")
+        .startsWith("\uFEFFDate;Numéro;Nom;Mode;Référence;Montant\r\n")
         .contains(";" + number + ";Théo Bernard;Chèque;Chèque 1234567;60,00\r\n");
 
     MvcResult pdf =
@@ -650,7 +719,7 @@ class PaymentIT {
                 .getResponse()
                 .getContentAsByteArray(),
             StandardCharsets.UTF_8);
-    assertThat(bobs).isEqualTo("﻿Date;Numéro;Mode;Référence;Montant\r\n");
+    assertThat(bobs).isEqualTo("\uFEFFDate;Numéro;Mode;Référence;Montant\r\n");
     assertThat(
             jdbc.queryForObject(
                 "select cancelled_at is null from payment where id = ?", Boolean.class, payment))

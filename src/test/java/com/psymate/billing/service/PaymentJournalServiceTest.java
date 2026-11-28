@@ -87,7 +87,7 @@ class PaymentJournalServiceTest {
             false);
     assertThat(csv)
         .isEqualTo(
-            "﻿Date;Numéro;Mode;Référence;Montant\r\n"
+            "\uFEFFDate;Numéro;Mode;Référence;Montant\r\n"
                 + "05/11/2026;F-2026-0001;Chèque;Chèque 1234567;60,00\r\n"
                 + "05/11/2026;AV-2026-0001;Virement;;-20,00\r\n");
     assertThat(csv).doesNotContain("Théo").doesNotContain("Bernard").doesNotContain("note");
@@ -105,7 +105,7 @@ class PaymentJournalServiceTest {
             true);
     assertThat(csv)
         .isEqualTo(
-            "﻿Date;Numéro;Nom;Mode;Référence;Montant\r\n"
+            "\uFEFFDate;Numéro;Nom;Mode;Référence;Montant\r\n"
                 + "05/11/2026;F-2026-0001;Théo Bernard;Espèces;;45,00\r\n");
   }
 

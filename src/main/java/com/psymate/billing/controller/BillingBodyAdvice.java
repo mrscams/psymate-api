@@ -77,6 +77,7 @@ class BillingBodyAdvice extends RequestBodyAdviceAdapter {
     INTEGER,
     BOOLEAN,
     TEXT_LIST,
+    ID_LIST,
     OBJECT,
     OBJECT_LIST
   }
@@ -91,6 +92,7 @@ class BillingBodyAdvice extends RequestBodyAdviceAdapter {
     static final Field INTEGER = new Field(Kind.INTEGER, Map.of());
     static final Field BOOLEAN = new Field(Kind.BOOLEAN, Map.of());
     static final Field TEXT_LIST = new Field(Kind.TEXT_LIST, Map.of());
+    static final Field ID_LIST = new Field(Kind.ID_LIST, Map.of());
 
     static Field object(Map<String, Field> fields) {
       return new Field(Kind.OBJECT, fields);
@@ -209,7 +211,7 @@ class BillingBodyAdvice extends RequestBodyAdviceAdapter {
               CreateCreditNoteRequest.class,
               Map.of(
                   "scope", Field.TEXT,
-                  "lineIds", Field.TEXT_LIST,
+                  "lineIds", Field.ID_LIST,
                   "reasonCode", Field.TEXT,
                   "reasonText", Field.TEXT,
                   "expectedNumber", Field.TEXT)),
@@ -220,6 +222,13 @@ class BillingBodyAdvice extends RequestBodyAdviceAdapter {
                   "subject", Field.TEXT,
                   "body", Field.TEXT,
                   "template", Field.TEXT)));
+
+  /**
+   * Portée des messages d'erreur de champ par type de corps ({@code
+   * billing.error.CODE.portée.champ} d'abord) : {@code to} de l'envoi (M15-11) n'a pas le message
+   * de {@code to} du journal.
+   */
+  static final Map<Class<?>, String> MESSAGE_SCOPES = Map.of(SendInvoiceRequest.class, "send");
 
   private final JsonMapper json;
   private final BillingMessages messages;
@@ -249,7 +258,7 @@ class BillingBodyAdvice extends RequestBodyAdviceAdapter {
     if (root != null && root.isObject()) {
       List<FieldProblem> problems = problems(root, FIELDS.get(parameter.getParameterType()));
       if (!problems.isEmpty()) {
-        throw invalid(problems);
+        throw invalid(problems, MESSAGE_SCOPES.get(parameter.getParameterType()));
       }
     }
     return new ReplayedMessage(inputMessage.getHeaders(), bytes);
@@ -295,6 +304,22 @@ class BillingBodyAdvice extends RequestBodyAdviceAdapter {
             problems.add(new FieldProblem(elementName, "INVALID_FORMAT"));
           }
         }
+      } else if (field.kind() == Kind.ID_LIST) {
+        // Liste d'identifiants (M15-11, lineIds) : un élément null est REQUIRED, un élément qui
+        // n'est pas une chaîne INVALID_FORMAT, chacun à son indice ; l'UUID lui-même est lu par
+        // Jackson (INVALID_FORMAT à son indice).
+        if (!value.isArray()) {
+          problems.add(new FieldProblem(name, "INVALID_FORMAT"));
+          continue;
+        }
+        for (int i = 0; i < value.size(); i++) {
+          JsonNode element = value.get(i);
+          if (element.isNull()) {
+            problems.add(new FieldProblem(name + "[" + i + "]", "REQUIRED"));
+          } else if (!element.isString()) {
+            problems.add(new FieldProblem(name + "[" + i + "]", "INVALID_FORMAT"));
+          }
+        }
       } else {
         String code = check(field.kind(), value);
         if (code != null) {
@@ -327,16 +352,16 @@ class BillingBodyAdvice extends RequestBodyAdviceAdapter {
         yield null;
       }
       case OBJECT -> value.isObject() ? null : "INVALID_FORMAT";
-      case OBJECT_LIST -> value.isArray() ? null : "INVALID_FORMAT";
+      case OBJECT_LIST, ID_LIST -> value.isArray() ? null : "INVALID_FORMAT";
     };
   }
 
   /** 422 VALIDATION_FAILED, rendu par le handler commun des {@link ProblemException}. */
-  private ProblemException invalid(List<FieldProblem> problems) {
+  private ProblemException invalid(List<FieldProblem> problems, String scope) {
     Locale locale = locale();
     List<FieldProblem> errors =
         problems.stream()
-            .map(p -> new FieldProblem(p.field(), p.code(), messages.message(p, locale)))
+            .map(p -> new FieldProblem(p.field(), p.code(), messages.message(p, locale, scope)))
             .toList();
     return new ProblemException(
         HttpStatus.UNPROCESSABLE_CONTENT,

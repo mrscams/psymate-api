@@ -10,21 +10,24 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Compteur d'événements par clé (un praticien) sur une fenêtre glissante, en mémoire : au plus
  * {@code limit} événements dans les {@code window} dernières. Sert au plafond d'essais du mot de
- * passe de l'IBAN (M15-06 : 5 échecs en 15 minutes) et servira au plafond d'envois d'e-mails
- * (M15-11 : 30 par heure, G Q94). L'appelant demande {@link #blockedFor} avant d'agir, puis inscrit
- * l'événement ({@link #record}) ; {@link #reset} efface la clé (succès du mot de passe).
+ * passe de l'IBAN (M15-06 : 5 échecs en 15 minutes) et au plafond d'envois d'e-mails (M15-11 : 30
+ * par heure, G Q94). Mot de passe : l'appelant demande {@link #blockedFor} avant d'agir, puis
+ * inscrit l'échec ({@link #record}) ; {@link #reset} efface la clé (succès du mot de passe). Envois
+ * : {@link #tryRecord} vérifie et inscrit en une seule opération atomique.
  *
  * <p>L'heure vient de l'horloge injectée. La table est bornée : les clés dont tous les événements
  * sont sortis de la fenêtre sont retirées au plus tard une fois par fenêtre (nettoyage paresseux à
  * l'inscription), si bien qu'une clé ne coûte de la mémoire que tant qu'elle a un événement récent.
- * Compteur propre à une instance de l'API (pas partagé entre instances) ; la vérification puis
- * l'inscription ne sont pas atomiques : des demandes simultanées d'un même praticien peuvent
- * dépasser la limite de quelques unités, ce qui suffit à empêcher un essai en masse. Ne journalise
- * rien.
+ * Compteur propre à une instance de l'API (pas partagé entre instances). Avec {@link #blockedFor}
+ * puis {@link #record}, la vérification et l'inscription ne sont pas atomiques : des demandes
+ * simultanées d'un même praticien peuvent dépasser la limite de quelques unités, ce qui suffit à
+ * empêcher un essai de mots de passe en masse ; {@link #tryRecord} ne la dépasse jamais. Ne
+ * journalise rien.
  */
 public final class BillingWindowCounter {
 
@@ -76,6 +79,35 @@ public final class BillingWindowCounter {
           d.addLast(now);
           return d;
         });
+  }
+
+  /**
+   * Vérifie et inscrit en une seule opération atomique pour la clé (M15-11, plafond d'envois) : si
+   * la clé a moins de {@code limit} événements dans la fenêtre, l'événement est inscrit maintenant
+   * et la réponse est vide ; sinon rien n'est inscrit et la réponse est l'attente avant la sortie
+   * du plus ancien. Deux appels simultanés d'une même clé ne peuvent pas dépasser la limite : le
+   * calcul se fait dans {@link ConcurrentHashMap#compute}, sous le verrou de la clé.
+   */
+  public Optional<Duration> tryRecord(UUID key) {
+    Instant now = clock.instant();
+    cleanupIfDue(now);
+    AtomicReference<Duration> wait = new AtomicReference<>();
+    events.compute(
+        key,
+        (k, deque) -> {
+          Deque<Instant> d = deque == null ? new ArrayDeque<>() : deque;
+          prune(d, now);
+          synchronized (d) {
+            if (d.size() >= limit) {
+              Duration left = Duration.between(now, d.peekFirst().plus(window));
+              wait.set(left.isNegative() ? Duration.ZERO : left);
+            } else {
+              d.addLast(now);
+            }
+          }
+          return d;
+        });
+    return Optional.ofNullable(wait.get());
   }
 
   /** Efface les événements de la clé. */

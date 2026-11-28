@@ -35,6 +35,54 @@ class BillingWindowCounterTest {
   }
 
   @Test
+  void tryRecordChecksAndRecordsInOneStep() {
+    for (int i = 0; i < 5; i++) {
+      assertThat(counter.tryRecord(alice)).isEmpty();
+      clock.advance(Duration.ofMinutes(1));
+    }
+    // Il est 10:05 ; le premier (10:00) sort à 10:15. Le refus n'inscrit rien.
+    assertThat(counter.tryRecord(alice)).contains(Duration.ofMinutes(10));
+    assertThat(counter.tryRecord(alice)).contains(Duration.ofMinutes(10));
+    assertThat(counter.tryRecord(bob)).isEmpty();
+    clock.advance(Duration.ofMinutes(10));
+    assertThat(counter.tryRecord(alice)).isEmpty();
+    assertThat(counter.tryRecord(alice)).contains(Duration.ofMinutes(1));
+  }
+
+  @Test
+  void simultaneousTryRecordsNeverExceedTheLimit() throws Exception {
+    BillingWindowCounter sends = new BillingWindowCounter(30, Duration.ofHours(1), clock);
+    int threads = 64;
+    java.util.concurrent.ExecutorService pool =
+        java.util.concurrent.Executors.newFixedThreadPool(threads);
+    java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+    java.util.concurrent.atomic.AtomicInteger accepted =
+        new java.util.concurrent.atomic.AtomicInteger();
+    java.util.List<java.util.concurrent.Future<?>> done = new java.util.ArrayList<>();
+    try {
+      for (int i = 0; i < threads * 4; i++) {
+        done.add(
+            pool.submit(
+                () -> {
+                  start.await();
+                  if (sends.tryRecord(alice).isEmpty()) {
+                    accepted.incrementAndGet();
+                  }
+                  return null;
+                }));
+      }
+      start.countDown();
+      for (java.util.concurrent.Future<?> f : done) {
+        f.get(30, java.util.concurrent.TimeUnit.SECONDS);
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+    assertThat(accepted.get()).isEqualTo(30);
+    assertThat(sends.blockedFor(alice)).contains(Duration.ofHours(1));
+  }
+
+  @Test
   void leavingTheWindowUnblocks() {
     for (int i = 0; i < 5; i++) {
       counter.record(alice);

@@ -596,6 +596,17 @@ class CreditNoteIT {
                 + "\"}"),
         "lineIds[0]",
         "INVALID_FORMAT");
+    expectFieldError(
+        creditNote(
+            alice,
+            invoice,
+            "{\"scope\":\"lines\",\"lineIds\":[\""
+                + lines.get(0)
+                + "\",null],\"reasonCode\":\"wrong_amount\",\"expectedNumber\":\""
+                + creditNumber(1)
+                + "\"}"),
+        "lineIds[1]",
+        "REQUIRED");
     // Une ligne d'une autre facture.
     UUID other = issuedFree(alice, theo, 4000);
     expectFieldError(
@@ -665,6 +676,92 @@ class CreditNoteIT {
         .andExpect(jsonPath("$.lines[1].amount").value(2000))
         .andExpect(jsonPath("$.total").value(-8000));
     get(alice, invoice).andExpect(jsonPath("$.status").value("void"));
+  }
+
+  // ---- concurrence
+
+  @Test
+  void twoFullCreditNotesAtOnceGiveOne201AndNoSecondNumber() throws Exception {
+    UUID invoice = issuedWithSessions(alice, theo, sessions(alice, theo, 2));
+    List<Integer> statuses =
+        concurrently(
+            List.of(full("wrong_amount", null, 1), full("session_cancelled", null, 1)), invoice);
+    assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+    assertThat(creditNoteCount(alice)).isEqualTo(1);
+    assertThat(counter(alice, "credit_note")).isEqualTo(1);
+    assertThat(eventCount(invoice, "credit_note_issued")).isEqualTo(1);
+    assertThat(eventCount(invoice, "voided")).isEqualTo(1);
+    get(alice, invoice)
+        .andExpect(jsonPath("$.status").value("void"))
+        .andExpect(jsonPath("$.credited").value(12_000));
+  }
+
+  @Test
+  void twoCreditNotesOnDifferentLinesAtOnceLeaveNeitherDuplicateNorGap() throws Exception {
+    UUID invoice = issuedWithSessions(alice, theo, sessions(alice, theo, 3));
+    List<String> lines = lineIds(alice, invoice);
+    // Les deux demandes ont vu le même numéro : l'une passe, l'autre apprend le suivant.
+    List<Integer> statuses =
+        concurrently(
+            List.of(
+                lines(List.of(lines.get(0)), "wrong_amount", null, 1),
+                lines(List.of(lines.get(1)), "wrong_amount", null, 1)),
+            invoice);
+    assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+    assertThat(creditNoteCount(alice)).isEqualTo(1);
+    String credited =
+        jdbc.queryForObject(
+            "select cast(l.source_line_id as varchar) from invoice_line l join invoice i"
+                + " on i.id = l.invoice_id where i.cancels_invoice_id = ?",
+            String.class,
+            invoice);
+    String other = credited.equals(lines.get(0)) ? lines.get(1) : lines.get(0);
+    creditNote(alice, invoice, lines(List.of(other), "wrong_amount", null, 2))
+        .andExpect(status().isCreated());
+    assertThat(
+            jdbc.queryForList(
+                "select number from invoice where cancels_invoice_id = ? order by number",
+                String.class,
+                invoice))
+        .containsExactly(creditNumber(1), creditNumber(2));
+    assertThat(counter(alice, "credit_note")).isEqualTo(2);
+    get(alice, invoice)
+        .andExpect(jsonPath("$.credited").value(12_000))
+        .andExpect(jsonPath("$.status").value("partial"));
+  }
+
+  /** Lance les corps en même temps sur la facture et rend les statuts HTTP. */
+  private List<Integer> concurrently(List<String> bodies, UUID invoice) throws Exception {
+    java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+    java.util.concurrent.ExecutorService pool =
+        java.util.concurrent.Executors.newFixedThreadPool(bodies.size());
+    try {
+      List<java.util.concurrent.Future<Integer>> results = new ArrayList<>();
+      for (String body : bodies) {
+        results.add(
+            pool.submit(
+                () -> {
+                  start.await();
+                  return creditNote(alice, invoice, body).andReturn().getResponse().getStatus();
+                }));
+      }
+      start.countDown();
+      List<Integer> statuses = new ArrayList<>();
+      for (java.util.concurrent.Future<Integer> f : results) {
+        statuses.add(f.get(60, java.util.concurrent.TimeUnit.SECONDS));
+      }
+      return statuses;
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  private int eventCount(UUID invoice, String kind) {
+    return jdbc.queryForObject(
+        "select count(*) from invoice_event where invoice_id = ? and kind = ?",
+        Integer.class,
+        invoice,
+        kind);
   }
 
   // ---- isolement

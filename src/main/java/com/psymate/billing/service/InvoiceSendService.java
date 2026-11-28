@@ -185,12 +185,12 @@ public class InvoiceSendService {
     String to = request.to().strip();
     Prepared prepared = readOnly.execute(status -> prepare(invoiceId, me));
 
-    Optional<Duration> blocked = sends.blockedFor(me.id());
+    // Vérifié et inscrit d'un seul geste : deux envois simultanés ne dépassent pas le plafond.
+    Optional<Duration> blocked = sends.tryRecord(me.id());
     if (blocked.isPresent()) {
       long seconds = blocked.get().getSeconds() + (blocked.get().getNano() > 0 ? 1 : 0);
       throw BillingException.tooManyEmails(seconds);
     }
-    sends.record(me.id());
 
     mailer.send(
         new InvoiceMailer.InvoiceMail(

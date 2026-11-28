@@ -277,6 +277,23 @@ class InvoiceSendIT {
                 + "\"cc\":\"x@example.test\"}"),
         "cc",
         "UNKNOWN_FIELD");
+    // Une adresse qui n'est pas un texte : message propre à l'envoi, pas celui de to du journal.
+    perform(
+            MockMvcRequestBuilders.post("/api/invoices/" + invoice + "/send"),
+            alice,
+            "{\"to\":12,\"subject\":\"Objet\",\"body\":\"Texte\",\"template\":\"invoice\"}")
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.errors[0].field").value("to"))
+        .andExpect(jsonPath("$.errors[0].code").value("INVALID_FORMAT"))
+        .andExpect(
+            jsonPath("$.errors[0].message")
+                .value("L'adresse du destinataire s'écrit comme un texte : une adresse e-mail."));
+    // Le journal garde son message de date.
+    perform(MockMvcRequestBuilders.get("/api/payments?to=demain"), alice, null)
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("to"))
+        .andExpect(jsonPath("$.errors[0].message").value("La date s'écrit AAAA-MM-JJ."));
 
     UUID draft =
         id(

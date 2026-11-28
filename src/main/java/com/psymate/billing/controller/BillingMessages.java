@@ -45,6 +45,27 @@ class BillingMessages {
     return source.getMessage("billing.error." + code, null, fallback, normalize(locale));
   }
 
+  /**
+   * Message d'une erreur de champ propre à une route ({@code scope}) : clé {@code
+   * billing.error.CODE.scope.champ} d'abord (M15-11 : {@code to} de l'envoi n'est pas {@code to} du
+   * journal), puis les clés de {@link #message(FieldProblem, Locale)}.
+   */
+  String message(FieldProblem problem, Locale locale, String scope) {
+    if (scope != null) {
+      String field = problem.field().replaceAll("\\[\\d+]", "");
+      String scoped =
+          source.getMessage(
+              "billing.error." + problem.code() + "." + scope + "." + field,
+              null,
+              null,
+              normalize(locale));
+      if (scoped != null) {
+        return scoped;
+      }
+    }
+    return message(problem, locale);
+  }
+
   /** Message d'une erreur de champ ; à défaut de clé, le code lui-même. */
   String message(FieldProblem problem, Locale locale) {
     Locale l = normalize(locale);

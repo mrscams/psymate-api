@@ -185,4 +185,23 @@ class BillingBodyAdviceTest {
         .containsExactly(
             "recipient.patientName:UNKNOWN_FIELD", "status:UNKNOWN_FIELD", "number:UNKNOWN_FIELD");
   }
+
+  @Test
+  void creditNoteLineIdsReportEachBadElementAtItsIndex() {
+    assertThat(
+            problems(
+                com.psymate.billing.dto.CreateCreditNoteRequest.class,
+                "{\"lineIds\":[\"a\",null,1],\"scope\":\"lines\"}"))
+        .containsExactly("lineIds[1]:REQUIRED", "lineIds[2]:INVALID_FORMAT");
+    assertThat(
+            problems(com.psymate.billing.dto.CreateCreditNoteRequest.class, "{\"lineIds\":\"a\"}"))
+        .containsExactly("lineIds:INVALID_FORMAT");
+    assertThat(
+            problems(
+                com.psymate.billing.dto.SendInvoiceRequest.class,
+                "{\"to\":12,\"cc\":\"x\",\"subject\":\"S\"}"))
+        .containsExactly("to:INVALID_FORMAT", "cc:UNKNOWN_FIELD");
+    assertThat(BillingBodyAdvice.MESSAGE_SCOPES)
+        .containsEntry(com.psymate.billing.dto.SendInvoiceRequest.class, "send");
+  }
 }

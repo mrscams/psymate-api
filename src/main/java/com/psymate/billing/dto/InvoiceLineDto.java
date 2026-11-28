@@ -20,15 +20,20 @@ public record InvoiceLineDto(
         String label,
     @Schema(description = "Quantité, de 1 à 999.", example = "1") int quantity,
     @Schema(
-            description = "Prix unitaire en centimes ; négatif pour une remise.",
+            description =
+                "Prix unitaire en centimes ; négatif pour une remise ; sur un avoir, l'opposé du"
+                    + " prix de la ligne annulée.",
             format = "int32",
             example = "6000")
         int unitPrice,
     @Schema(
-            description = "Montant : quantité × prix unitaire, en centimes.",
+            description =
+                "Montant : quantité × prix unitaire, en centimes ; sur un avoir, l'opposé du"
+                    + " montant de la ligne annulée (négatif pour une ligne de séance).",
             format = "int64",
             example = "6000")
         long amount,
     @Schema(description = "Séance facturée par cette ligne. Null pour une ligne libre.")
         UUID sessionEntryId,
-    @Schema(description = "Ligne annulée par un avoir (M15-11).") boolean credited) {}
+    @Schema(description = "Ligne d'une facture annulée par un avoir ; toujours faux sur un avoir.")
+        boolean credited) {}

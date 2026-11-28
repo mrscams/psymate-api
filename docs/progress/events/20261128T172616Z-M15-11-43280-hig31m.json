@@ -1,0 +1,10 @@
+{
+  "at": "2026-11-28T17:26:16.428Z",
+  "task": "M15-11",
+  "agent": "reviewer",
+  "status": "review",
+  "summary": "0 bloquant(s), 1 à corriger, 9 remarque(s)",
+  "notes": "aucun",
+  "branch": "m15-11-credit-notes",
+  "checkout": "m15-05-billing-socle-4a7edd"
+}

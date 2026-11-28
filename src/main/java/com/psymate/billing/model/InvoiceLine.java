@@ -18,8 +18,9 @@ import org.springframework.data.domain.Persistable;
  * session_entry_id} et sa date ; sa désignation ne contient aucun texte clinique (G Q83 : « Séance
  * du 05/11/2026 » ou le libellé de la prestation et la date). Une remise est une ligne à prix
  * négatif. Les lignes d'un brouillon sont remplacées en bloc (PATCH {@code lines}) : supprimées
- * puis recréées, jamais modifiées sur place. {@code source_line_id} (ligne annulée par un avoir)
- * appartient à M15-11. Aucune association JPA : UUID nus.
+ * puis recréées, jamais modifiées sur place. Une ligne d'avoir ({@link #creditOf}, M15-11) porte
+ * {@code source_line_id}, la ligne qu'elle annule, et des montants opposés. Aucune association JPA
+ * : UUID nus.
  */
 @Entity
 @Table(name = "invoice_line")
@@ -79,6 +80,28 @@ public class InvoiceLine implements Persistable<UUID> {
     this.unitPriceCents = unitPriceCents;
     this.amountCents = InvoiceTotals.lineAmount(quantity, unitPriceCents);
     this.sessionEntryId = sessionEntryId;
+  }
+
+  /**
+   * Ligne d'un avoir qui annule la ligne {@code source} d'une facture émise (M15-11) : même
+   * désignation, date, prestation, séance et quantité ; prix unitaire et montant opposés (un avoir
+   * retire : 6000 devient -6000, une remise de -1000 devient 1000) ; {@code source_line_id} = ligne
+   * annulée.
+   */
+  public static InvoiceLine creditOf(UUID id, UUID creditNoteId, int position, InvoiceLine source) {
+    InvoiceLine line =
+        new InvoiceLine(
+            id,
+            creditNoteId,
+            position,
+            source.serviceId,
+            source.label,
+            source.occurredOn,
+            source.quantity,
+            Math.negateExact(source.unitPriceCents),
+            source.sessionEntryId);
+    line.sourceLineId = Objects.requireNonNull(source.id);
+    return line;
   }
 
   @PostLoad

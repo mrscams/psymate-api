@@ -90,6 +90,8 @@ class ContractIT {
             "/api/invoices/{id}/pdf",
             "/api/invoices/{id}/duplicate",
             "/api/invoices/{id}/payments",
+            "/api/invoices/{id}/credit-notes",
+            "/api/invoices/{id}/send",
             "/api/payments",
             "/api/payments/{id}/cancel",
             "/api/payments/{id}/receipt",

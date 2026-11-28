@@ -55,7 +55,7 @@ public record InvoiceSummaryDto(
     @Schema(
             description =
                 "Total en centimes (sous-total plus TVA). Pour un brouillon, TVA calculée avec"
-                    + " les réglages du moment.",
+                    + " les réglages du moment. Négatif pour un avoir.",
             format = "int64",
             example = "18000")
         long total,

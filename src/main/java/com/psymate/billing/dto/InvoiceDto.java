@@ -47,7 +47,13 @@ public record InvoiceDto(
     @Schema(description = "Échéance effective (AAAA-MM-JJ).", example = "2026-11-28")
         LocalDate dueOn,
     @Schema(description = "Ce que la facture couvre.") InvoiceSubjectDto subject,
-    @Schema(description = "Total en centimes.", format = "int64", example = "18000") long total,
+    @Schema(
+            description =
+                "Total en centimes ; négatif pour un avoir (il retire ce montant de la facture"
+                    + " annulée).",
+            format = "int64",
+            example = "18000")
+        long total,
     @Schema(
             description = "Reste dû en centimes, jamais négatif ; 0 pour un avoir.",
             format = "int64",
@@ -69,12 +75,12 @@ public record InvoiceDto(
         String dueTerm,
     @Schema(description = "Mention de bas de page. Null sans mention.") String footerNote,
     @Schema(
-            description = "Sous-total (somme des lignes) en centimes.",
+            description = "Sous-total (somme des lignes) en centimes ; négatif pour un avoir.",
             format = "int64",
             example = "18000")
         long subtotal,
     @Schema(
-            description = "TVA en centimes, 0 hors régime assujetti.",
+            description = "TVA en centimes, 0 hors régime assujetti ; négative pour un avoir.",
             format = "int64",
             example = "0")
         long vat,
@@ -85,14 +91,17 @@ public record InvoiceDto(
             example = "0")
         long paid,
     @Schema(
-            description = "Total crédité par avoir en centimes (M15-11).",
+            description =
+                "Total crédité par les avoirs émis sur cette facture, en centimes, positif ; 0"
+                    + " pour un avoir.",
             format = "int64",
             example = "0")
         long credited,
     @Schema(
             description =
-                "Pour un avoir : montant encore à rembourser en centimes, remboursements non"
-                    + " annulés déduits (M15-10, M15-11).",
+                "Pour un avoir : montant encore à rembourser en centimes, positif : ce que l'avoir"
+                    + " dépassait du reste dû de la facture à son émission, remboursements non"
+                    + " annulés déduits. 0 pour une facture.",
             format = "int64",
             example = "0")
         long refundDue,
@@ -105,9 +114,18 @@ public record InvoiceDto(
         String nextNumberPreview,
     @Schema(description = "Paiements (M15-10) ; vide tant qu'il n'y en a pas.")
         List<BillingPaymentDto> payments,
-    @Schema(description = "Avoirs émis sur cette facture (M15-11).")
+    @Schema(description = "Avoirs émis sur cette facture, par date d'émission puis numéro.")
         List<InvoiceCreditNoteRefDto> creditNotes,
     @Schema(description = "Pour un avoir : la facture annulée. Null sinon.") InvoiceRefDto cancels,
+    @Schema(
+            description =
+                "Pour un avoir : motif, session_cancelled, wrong_amount, wrong_recipient ou other."
+                    + " Null pour une facture.",
+            allowableValues = {"session_cancelled", "wrong_amount", "wrong_recipient", "other"},
+            example = "session_cancelled")
+        String reasonCode,
+    @Schema(description = "Pour un avoir : texte du motif. Null sans texte et pour une facture.")
+        String reasonText,
     @Schema(description = "Historique, du plus ancien au plus récent.")
         List<InvoiceHistoryDto> history,
     @Schema(description = "Dernière modification, ISO 8601 UTC.") Instant updatedAt) {}

@@ -56,6 +56,16 @@ public class Invoice implements Persistable<UUID> {
   /** Échéances d'une facture ({@code invoice.due_term}, V18). */
   public static final List<String> DUE_TERMS = List.of("on_receipt", "days_15", "days_30", "date");
 
+  /** Échéance d'un avoir : il n'a rien à régler, son échéance est sa date d'émission. */
+  public static final String DUE_ON_RECEIPT = "on_receipt";
+
+  /** Motifs d'un avoir ({@code invoice.reason_code}, L5.3). */
+  public static final List<String> REASON_CODES =
+      List.of("session_cancelled", "wrong_amount", "wrong_recipient", "other");
+
+  /** Motif libre : le texte du motif est alors obligatoire. */
+  public static final String REASON_OTHER = "other";
+
   @Id private UUID id;
 
   @Column(nullable = false, updatable = false)
@@ -163,6 +173,54 @@ public class Invoice implements Persistable<UUID> {
     i.createdAt = Objects.requireNonNull(now);
     i.updatedAt = now;
     return i;
+  }
+
+  /**
+   * Avoir émis d'emblée (G Q91, M15-11 ; pas de brouillon d'avoir) sur une facture émise : même
+   * patient, numéro de la suite des avoirs, destinataire de la facture d'origine, instantané de
+   * l'émetteur, montants négatifs ({@link CreditNoteAmounts} en valeur absolue, rangés avec le
+   * signe moins : un avoir retire), remboursement dû positif ({@code refund_due_cents}), échéance à
+   * sa date d'émission, PDF rangé sous {@code pdfStorageKey}.
+   */
+  public static Invoice creditNote(
+      UUID id,
+      Invoice cancelled,
+      String number,
+      LocalDate issueDate,
+      String footerNote,
+      String reasonCode,
+      String reasonText,
+      Map<String, Object> issuerSnapshot,
+      CreditNoteAmounts amounts,
+      String pdfStorageKey,
+      OffsetDateTime now) {
+    Invoice c = new Invoice();
+    c.id = Objects.requireNonNull(id);
+    c.tenantId = cancelled.tenantId;
+    c.practitionerId = cancelled.practitionerId;
+    c.patientId = cancelled.patientId;
+    c.kind = KIND_CREDIT_NOTE;
+    c.status = ISSUED;
+    c.number = Objects.requireNonNull(number);
+    c.cancelsInvoiceId = Objects.requireNonNull(cancelled.id);
+    c.recipientName = cancelled.recipientName;
+    c.recipientAddress = cancelled.recipientAddress;
+    c.issueDate = Objects.requireNonNull(issueDate);
+    c.dueTerm = DUE_ON_RECEIPT;
+    c.dueOn = issueDate;
+    c.footerNote = footerNote;
+    c.reasonCode = Objects.requireNonNull(reasonCode);
+    c.reasonText = reasonText;
+    c.issuerSnapshot = new LinkedHashMap<>(Objects.requireNonNull(issuerSnapshot));
+    c.subtotalCents = Math.negateExact(amounts.subtotal());
+    c.vatCents = Math.negateExact(amounts.vat());
+    c.totalCents = Math.negateExact(amounts.total());
+    c.refundDueCents = amounts.refundDue();
+    c.pdfStorageKey = Objects.requireNonNull(pdfStorageKey);
+    c.createdAt = Objects.requireNonNull(now);
+    c.updatedAt = now;
+    c.issuedAt = now;
+    return c;
   }
 
   @PostLoad
@@ -277,6 +335,44 @@ public class Invoice implements Persistable<UUID> {
 
   public OffsetDateTime getIssuedAt() {
     return issuedAt;
+  }
+
+  /** Annulée en totalité par un avoir (M15-11) ; null sinon. */
+  public OffsetDateTime getVoidedAt() {
+    return voidedAt;
+  }
+
+  /** Motif d'un avoir (M15-11) ; null pour une facture. */
+  public String getReasonCode() {
+    return reasonCode;
+  }
+
+  /** Texte du motif d'un avoir ; null sans texte. */
+  public String getReasonText() {
+    return reasonText;
+  }
+
+  /**
+   * Avoir émis sur cette facture (G Q91, M15-11) : {@code credited_cents} augmente du total crédité
+   * ; s'il annule la dernière ligne non créditée, la facture passe à {@code void} ({@code
+   * voided_at}). Rien d'autre ne change : ni les lignes, ni les montants, ni le destinataire.
+   * Réservé à une facture émise, verrouillée par l'appelant ; le crédit cumulé ne dépasse jamais le
+   * total (contrôlé par l'appelant, défense en profondeur ici).
+   */
+  public void credit(long amountCents, boolean voids, OffsetDateTime now) {
+    if (!KIND_INVOICE.equals(kind) || !ISSUED.equals(status)) {
+      throw new IllegalStateException("avoir sur un document qui n'est pas une facture émise");
+    }
+    long credited = Math.addExact(this.creditedCents, amountCents);
+    if (amountCents < 0L || credited > totalCents) {
+      throw new IllegalStateException("crédit négatif ou au-delà du total de la facture");
+    }
+    this.creditedCents = credited;
+    if (voids) {
+      this.status = VOID;
+      this.voidedAt = Objects.requireNonNull(now);
+    }
+    this.updatedAt = Objects.requireNonNull(now);
   }
 
   public boolean isDraft() {

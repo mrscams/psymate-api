@@ -9,6 +9,9 @@ import java.util.UUID;
 public record InvoiceCreditNoteRefDto(
     @Schema(description = "Identifiant de l'avoir.") UUID id,
     @Schema(description = "Numéro de l'avoir.", example = "AV-2026-0003") String number,
-    @Schema(description = "Total de l'avoir en centimes.", format = "int64", example = "6000")
+    @Schema(
+            description = "Total de l'avoir en centimes, négatif.",
+            format = "int64",
+            example = "-6000")
         long total,
     @Schema(description = "Date d'émission (AAAA-MM-JJ).") LocalDate issueDate) {}

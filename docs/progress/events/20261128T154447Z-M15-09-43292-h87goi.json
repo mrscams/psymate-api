@@ -1,0 +1,10 @@
+{
+  "at": "2026-11-28T15:44:47.516Z",
+  "task": "M15-09",
+  "agent": "claude",
+  "status": "merged",
+  "summary": "PR 125 fusionnee en squash",
+  "pr": "https://github.com/mrscams/psymate-api/pull/125",
+  "branch": "m15-10-payments",
+  "checkout": "m15-05-billing-socle-4a7edd"
+}

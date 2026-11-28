@@ -18,7 +18,6 @@ import com.psymate.billing.repository.BillingSettingsRepository;
 import com.psymate.billing.repository.InvoiceEventRepository;
 import com.psymate.billing.repository.InvoiceLineRepository;
 import com.psymate.billing.repository.InvoiceRepository;
-import com.psymate.billing.repository.PaymentRepository;
 import com.psymate.identity.api.CurrentPractitioner;
 import com.psymate.shared.problem.FieldProblem;
 import com.psymate.shared.problem.ProblemException;
@@ -54,7 +53,8 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>écriture : numéro, statut {@code issued}, échéance effective (L3.2), instantané de
  *       l'émetteur ({@link BillingIssuer#toSnapshot}), montants figés, événement {@code issued} ;
  *       {@code alreadyPaid} : paiement du total, {@code paid_cents}, événement {@code
- *       payment_recorded} ; les séances restent {@code invoiced} ;
+ *       payment_recorded}, par le chemin de {@link PaymentService} ; les séances restent {@code
+ *       invoiced} ;
  *   <li>PDF rendu puis rangé chiffré ({@link InvoicePdfService}) avant la validation : si le rendu
  *       ou le rangement échoue, la transaction est annulée et rien n'est émis.
  * </ol>
@@ -69,7 +69,7 @@ public class InvoiceIssueService {
   private final InvoiceRepository invoices;
   private final InvoiceLineRepository lines;
   private final InvoiceEventRepository events;
-  private final PaymentRepository payments;
+  private final PaymentService payments;
   private final BillingSettingsRepository settingsRows;
   private final BillingCounterRepository counters;
   private final BillingSettingsService settings;
@@ -81,7 +81,7 @@ public class InvoiceIssueService {
       InvoiceRepository invoices,
       InvoiceLineRepository lines,
       InvoiceEventRepository events,
-      PaymentRepository payments,
+      PaymentService payments,
       BillingSettingsRepository settingsRows,
       BillingCounterRepository counters,
       BillingSettingsService settings,
@@ -169,31 +169,20 @@ public class InvoiceIssueService {
     List<Payment> paid = new ArrayList<>();
     InvoiceAlreadyPaidRequest asked = request.alreadyPaid();
     if (asked != null) {
-      Payment payment =
-          payments.save(
-              Payment.received(
-                  UUID.randomUUID(),
-                  me.tenantId(),
-                  me.id(),
-                  invoice.getId(),
-                  asked.mode(),
-                  totals.total(),
-                  asked.receivedOn(),
-                  BillingSettingsService.blankToNull(asked.reference()),
-                  now));
-      invoice.recordPayment(payment.getAmountCents(), now);
-      Map<String, Object> recorded = new LinkedHashMap<>();
-      recorded.put("paymentId", payment.getId().toString());
-      recorded.put("mode", payment.getMode());
-      // Une microseconde après l'émission : l'historique se lit dans l'ordre des faits.
-      events.save(
-          new InvoiceEvent(
-              UUID.randomUUID(),
-              invoice.getId(),
-              InvoiceEvent.PAYMENT_RECORDED,
-              now.plus(1, ChronoUnit.MICROS),
-              recorded));
-      paid.add(payment);
+      // Même chemin que POST /api/invoices/{id}/payments (M15-10) ; l'événement une microseconde
+      // après l'émission : l'historique se lit dans l'ordre des faits.
+      paid.add(
+          payments.recordOn(
+              invoice,
+              me,
+              Payment.KIND_PAYMENT,
+              asked.mode(),
+              totals.total(),
+              asked.receivedOn(),
+              BillingSettingsService.blankToNull(asked.reference()),
+              null,
+              now,
+              now.plus(1, ChronoUnit.MICROS)));
     }
     invoices.flush();
 
@@ -233,7 +222,7 @@ public class InvoiceIssueService {
       return List.of();
     }
     List<FieldProblem> problems = new ArrayList<>();
-    if (!Payment.MODE_OTHER.equals(paid.mode()) && !acceptedModes.contains(paid.mode())) {
+    if (!PaymentService.modeAccepted(paid.mode(), acceptedModes)) {
       problems.add(new FieldProblem("alreadyPaid.mode", "MODE_NOT_ACCEPTED"));
     }
     if (paid.receivedOn().isAfter(today)) {

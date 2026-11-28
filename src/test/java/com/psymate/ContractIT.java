@@ -88,7 +88,14 @@ class ContractIT {
             "/api/invoices/{id}/issue",
             "/api/invoices/by-number/{number}",
             "/api/invoices/{id}/pdf",
-            "/api/invoices/{id}/duplicate");
+            "/api/invoices/{id}/duplicate",
+            "/api/invoices/{id}/payments",
+            "/api/payments",
+            "/api/payments/{id}/cancel",
+            "/api/payments/{id}/receipt",
+            "/api/payments/export",
+            "/api/billing/summary",
+            "/api/patients/{id}/billing");
     @SuppressWarnings("unchecked")
     Map<String, Object> info = (Map<String, Object>) doc.get("info");
     assertThat(info.get("version")).isEqualTo(contractVersion);

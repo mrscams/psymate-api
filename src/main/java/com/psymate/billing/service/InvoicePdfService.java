@@ -262,19 +262,7 @@ public class InvoicePdfService {
             .filter(p -> Payment.KIND_PAYMENT.equals(p.getKind()) && !p.isCancelled())
             .toList();
 
-    List<String> issuerLines = new ArrayList<>();
-    addIfPresent(issuerLines, issuer.title());
-    issuerLines.addAll(splitLines(issuer.addressLines()));
-    if (issuer.siret() != null) {
-      issuerLines.add(text("siret").replace("{siret}", siret(issuer.siret())));
-    }
-    if (issuer.professionalNumber() != null && !issuer.professionalNumber().isBlank()) {
-      issuerLines.add(
-          text("professionalNumber").replace("{number}", issuer.professionalNumber().strip()));
-    }
-    if (liable && issuer.vatNumber() != null) {
-      issuerLines.add(text("vatNumber").replace("{number}", issuer.vatNumber()));
-    }
+    List<String> issuerLines = issuerLines(issuer);
 
     String title = text(variant == Variant.RECEIPTED ? "title.receipted" : "title.invoice");
     String number =
@@ -383,13 +371,7 @@ public class InvoicePdfService {
       legal.add(invoice.getFooterNote().strip());
     }
 
-    String footer =
-        String.join(
-            " · ",
-            Stream.of(issuer.name(), issuer.title(), issuer.displayEmail(), issuer.displayPhone())
-                .filter(Objects::nonNull)
-                .filter(v -> !v.isBlank())
-                .toList());
+    String footer = footer(issuer);
 
     return new InvoiceSheet(
         variant == Variant.DRAFT ? text("watermark.draft") : null,
@@ -407,6 +389,47 @@ public class InvoicePdfService {
         legal,
         variant == Variant.RECEIPTED ? text("stamp.receipted") : null,
         footer);
+  }
+
+  /**
+   * Lignes de l'émetteur sous son nom : titre, adresse, SIRET, numéro professionnel, numéro de TVA
+   * (régime assujetti). Aussi pour le reçu d'un paiement et le journal (M15-10).
+   */
+  List<String> issuerLines(BillingIssuer issuer) {
+    List<String> lines = new ArrayList<>();
+    addIfPresent(lines, issuer.title());
+    lines.addAll(splitLines(issuer.addressLines()));
+    if (issuer.siret() != null) {
+      lines.add(text("siret").replace("{siret}", siret(issuer.siret())));
+    }
+    if (issuer.professionalNumber() != null && !issuer.professionalNumber().isBlank()) {
+      lines.add(
+          text("professionalNumber").replace("{number}", issuer.professionalNumber().strip()));
+    }
+    if (InvoiceTotals.LIABLE.equals(issuer.vatRegime()) && issuer.vatNumber() != null) {
+      lines.add(text("vatNumber").replace("{number}", issuer.vatNumber()));
+    }
+    return lines;
+  }
+
+  /** Pied de page : nom, titre, e-mail et téléphone affichés de l'émetteur. */
+  static String footer(BillingIssuer issuer) {
+    return String.join(
+        " · ",
+        Stream.of(issuer.name(), issuer.title(), issuer.displayEmail(), issuer.displayPhone())
+            .filter(Objects::nonNull)
+            .filter(v -> !v.isBlank())
+            .toList());
+  }
+
+  /** Mode de paiement en toutes lettres, en minuscules (« virement », « chèque »…). */
+  String modeLabel(String mode) {
+    return text("mode." + mode);
+  }
+
+  /** Adresse en lignes, sans lignes vides. */
+  static List<String> addressLines(String text) {
+    return splitLines(text);
   }
 
   // ---- mise en forme (pure, testée unitairement)

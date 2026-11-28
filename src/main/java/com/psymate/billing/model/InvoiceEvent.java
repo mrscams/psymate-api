@@ -23,7 +23,8 @@ import org.springframework.data.domain.Persistable;
  * ({@code on delete cascade}, E9) ; celui d'une facture émise reste à jamais (G Q95). {@code
  * detail} ne porte ni nom de patient, ni montant, ni adresse e-mail hors des cas prévus (M15-11 :
  * adresse d'envoi). M15-08 écrit {@code draft_created} ; M15-09 {@code issued}, {@code
- * payment_recorded} (paiement à l'émission) et {@code draft_created} d'une duplication.
+ * payment_recorded} (paiement à l'émission) et {@code draft_created} d'une duplication ; M15-10
+ * {@code payment_recorded} et {@code payment_cancelled}, sans montant.
  */
 @Entity
 @Table(name = "invoice_event")
@@ -38,6 +39,9 @@ public class InvoiceEvent implements Persistable<UUID> {
 
   /** Paiement enregistré (M15-09 à l'émission, M15-10) : {@code detail = { paymentId, mode }}. */
   public static final String PAYMENT_RECORDED = "payment_recorded";
+
+  /** Paiement ou remboursement annulé (M15-10) : {@code detail = { paymentId, mode }}. */
+  public static final String PAYMENT_CANCELLED = "payment_cancelled";
 
   @Id private UUID id;
 

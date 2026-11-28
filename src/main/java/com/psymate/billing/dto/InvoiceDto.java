@@ -78,7 +78,11 @@ public record InvoiceDto(
             format = "int64",
             example = "0")
         long vat,
-    @Schema(description = "Total payé en centimes (M15-10).", format = "int64", example = "0")
+    @Schema(
+            description =
+                "Total payé en centimes, paiements annulés exclus ; pour un avoir, total remboursé.",
+            format = "int64",
+            example = "0")
         long paid,
     @Schema(
             description = "Total crédité par avoir en centimes (M15-11).",
@@ -86,7 +90,9 @@ public record InvoiceDto(
             example = "0")
         long credited,
     @Schema(
-            description = "Pour un avoir : montant à rembourser en centimes (M15-11).",
+            description =
+                "Pour un avoir : montant encore à rembourser en centimes, remboursements non"
+                    + " annulés déduits (M15-10, M15-11).",
             format = "int64",
             example = "0")
         long refundDue,

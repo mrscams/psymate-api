@@ -1,5 +1,6 @@
 package com.psymate.billing.repository;
 
+import com.psymate.billing.model.BillingOutstanding;
 import com.psymate.billing.model.InvoiceListCriteria;
 import com.psymate.billing.model.InvoiceSummaryRow;
 import java.time.LocalDate;
@@ -36,4 +37,11 @@ public interface InvoiceNativeQueries {
 
   /** Patients qui ont au moins une facture (brouillon compris) du praticien. */
   Set<UUID> invoicedPatientIds(UUID practitionerId);
+
+  /**
+   * Restes dus des factures émises du praticien, d'un seul patient si {@code patientId} est donné
+   * (M15-10) : factures ({@code kind = invoice}) à l'état {@code issued}, reste dû positif, retard
+   * selon l'échéance effective et {@code today} (même règle que la liste).
+   */
+  BillingOutstanding outstanding(UUID practitionerId, UUID patientId, LocalDate today);
 }

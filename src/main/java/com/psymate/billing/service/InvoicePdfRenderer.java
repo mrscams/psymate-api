@@ -135,7 +135,15 @@ class InvoicePdfRenderer {
 
   /** PDF de la feuille ; 500 PDF_UNAVAILABLE si la bibliothèque échoue. */
   byte[] render(InvoiceSheet sheet) {
-    String html = html(sheet);
+    return pdf(html(sheet));
+  }
+
+  /** PDF du journal des encaissements (M15-10) ; 500 PDF_UNAVAILABLE si la bibliothèque échoue. */
+  byte[] render(PaymentJournalSheet sheet) {
+    return pdf(html(sheet));
+  }
+
+  private byte[] pdf(String html) {
     try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
       PdfRendererBuilder builder = new PdfRendererBuilder();
       builder.useFastMode();
@@ -194,24 +202,26 @@ class InvoicePdfRenderer {
     }
     out.append("</table></td></tr></table>\n");
 
-    // Lignes.
-    out.append("<table class=\"lines\"><thead><tr>");
+    // Lignes (aucune pour le reçu d'un paiement, M15-10).
     List<String> columns = s.columns();
-    for (int i = 0; i < columns.size(); i++) {
-      out.append("<th class=\"").append(cellClass(i, columns.size())).append("\">");
-      out.append(esc(columns.get(i))).append("</th>");
-    }
-    out.append("</tr></thead><tbody>\n");
-    for (InvoiceSheet.Row r : s.rows()) {
-      List<String> cells = List.of(r.date(), r.label(), r.quantity(), r.unitPrice(), r.amount());
-      out.append("<tr>");
-      for (int i = 0; i < cells.size(); i++) {
-        out.append("<td class=\"").append(cellClass(i, cells.size())).append("\">");
-        out.append(esc(cells.get(i))).append("</td>");
+    if (!columns.isEmpty()) {
+      out.append("<table class=\"lines\"><thead><tr>");
+      for (int i = 0; i < columns.size(); i++) {
+        out.append("<th class=\"").append(cellClass(i, columns.size())).append("\">");
+        out.append(esc(columns.get(i))).append("</th>");
       }
-      out.append("</tr>\n");
+      out.append("</tr></thead><tbody>\n");
+      for (InvoiceSheet.Row r : s.rows()) {
+        List<String> cells = List.of(r.date(), r.label(), r.quantity(), r.unitPrice(), r.amount());
+        out.append("<tr>");
+        for (int i = 0; i < cells.size(); i++) {
+          out.append("<td class=\"").append(cellClass(i, cells.size())).append("\">");
+          out.append(esc(cells.get(i))).append("</td>");
+        }
+        out.append("</tr>\n");
+      }
+      out.append("</tbody></table>\n");
     }
-    out.append("</tbody></table>\n");
 
     // Totaux à droite.
     out.append(
@@ -238,6 +248,73 @@ class InvoicePdfRenderer {
     }
     out.append("</body>\n</html>\n");
     return out.toString();
+  }
+
+  /**
+   * XHTML bien formé du journal des encaissements (M15-10) : émetteur, titre et période, tableau
+   * des paiements (colonnes numériques alignées à droite), totaux, mentions ; chaque texte échappé.
+   */
+  static String html(PaymentJournalSheet s) {
+    StringBuilder out = new StringBuilder(8192);
+    out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n");
+    out.append("<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"fr\" dir=\"ltr\">\n<head>\n");
+    out.append("<meta charset=\"UTF-8\"/>\n<title>")
+        .append(esc(s.title() + " " + s.period()))
+        .append("</title>\n<style>\n")
+        .append(CSS)
+        .append("</style>\n</head>\n<body>\n");
+    out.append("<div id=\"footer\">").append(esc(s.footer())).append("</div>\n");
+
+    out.append("<table class=\"layout head\"><tr><td class=\"who\">");
+    out.append("<div class=\"who-name\">").append(esc(s.issuerName())).append("</div>");
+    s.issuerLines()
+        .forEach(l -> out.append("<div class=\"muted\">").append(esc(l)).append("</div>"));
+    out.append("</td><td class=\"doc-title\">");
+    out.append("<div class=\"title\">").append(esc(s.title())).append("</div>");
+    out.append("<div class=\"number\">").append(esc(s.period())).append("</div>");
+    out.append("</td></tr></table>\n");
+
+    out.append("<table class=\"lines\" style=\"margin-top: 22pt\"><thead><tr>");
+    List<String> columns = s.columns();
+    for (int i = 0; i < columns.size(); i++) {
+      out.append("<th class=\"").append(journalCellClass(s, i)).append("\">");
+      out.append(esc(columns.get(i))).append("</th>");
+    }
+    out.append("</tr></thead><tbody>\n");
+    for (List<String> row : s.rows()) {
+      out.append("<tr>");
+      for (int i = 0; i < row.size(); i++) {
+        out.append("<td class=\"").append(journalCellClass(s, i)).append("\">");
+        out.append(esc(row.get(i))).append("</td>");
+      }
+      out.append("</tr>\n");
+    }
+    out.append("</tbody></table>\n");
+
+    out.append(
+        "<table class=\"layout\"><tr><td style=\"width: 50%\"></td><td style=\"width: 50%\">");
+    out.append("<table class=\"totals\">");
+    for (InvoiceSheet.Total t : s.totals()) {
+      out.append(t.big() ? "<tr class=\"big\">" : "<tr>")
+          .append("<td>")
+          .append(esc(t.label()))
+          .append("</td><td class=\"amount\">")
+          .append(esc(t.amount()))
+          .append("</td></tr>");
+    }
+    out.append("</table></td></tr></table>\n");
+    if (!s.legal().isEmpty()) {
+      out.append("<div class=\"legal\">");
+      s.legal().forEach(l -> out.append("<p>").append(esc(l)).append("</p>"));
+      out.append("</div>\n");
+    }
+    out.append("</body>\n</html>\n");
+    return out.toString();
+  }
+
+  private static String journalCellClass(PaymentJournalSheet s, int index) {
+    String align = s.numeric().get(index) ? "num" : "text";
+    return index == s.columns().size() - 1 ? align + " last" : align;
   }
 
   /** Date, désignation à gauche ; quantité, prix et montant à droite ; dernière sans marge. */

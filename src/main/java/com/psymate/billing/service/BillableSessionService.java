@@ -5,11 +5,13 @@ import com.psymate.billing.dto.BillableSessionDto;
 import com.psymate.billing.dto.BillableSessionsDto;
 import com.psymate.billing.dto.DismissedSessionsDto;
 import com.psymate.billing.dto.UpdateBillableSessionRequest;
+import com.psymate.billing.model.BillableFigures;
 import com.psymate.billing.model.BillableSession;
 import com.psymate.billing.model.BillingException;
 import com.psymate.billing.model.BillingNumbering;
 import com.psymate.billing.model.BillingPatient;
 import com.psymate.billing.model.BillingPricing;
+import com.psymate.billing.model.BillingRate;
 import com.psymate.billing.model.BillingService;
 import com.psymate.billing.repository.BillableSessionRepository;
 import com.psymate.billing.repository.BillingPatientRepository;
@@ -285,6 +287,43 @@ public class BillableSessionService {
   /** Tarifs de ces séances du praticien (G Q87), comme la liste des séances à facturer. */
   public BillingPricing pricingOf(List<BillableSession> rows, CurrentPractitioner me) {
     return pricing(rows, patientIdsOf(rows), me);
+  }
+
+  // ---- chiffres (M15-10)
+
+  /**
+   * Séances à facturer ({@code pending}) du praticien, d'un seul patient si {@code patientId} est
+   * donné (le patient a déjà été vérifié par l'appelant), chiffrées selon G Q87 comme la liste des
+   * séances à facturer : nombre, somme des tarifs, nombre de séances sans tarif.
+   */
+  @Transactional(readOnly = true)
+  public BillableFigures figures(CurrentPractitioner me, UUID patientId) {
+    List<BillableSession> pending =
+        patientId == null
+            ? sessions.findByStateUntil(me.id(), BillableSession.PENDING, NO_UNTIL)
+            : sessions.findByPatientAndStateUntil(
+                me.id(), patientId, BillableSession.PENDING, NO_UNTIL);
+    BillingPricing pricing = pricing(pending, patientIdsOf(pending), me);
+    long amount = 0L;
+    int withoutRate = 0;
+    for (BillableSession session : pending) {
+      BillingRate rate = pricing.rateOf(session);
+      if (rate.amountCents() == null) {
+        withoutRate++;
+      } else {
+        amount = Math.addExact(amount, rate.amountCents());
+      }
+    }
+    return new BillableFigures(pending.size(), amount, withoutRate);
+  }
+
+  /**
+   * Tarif commun d'un patient du praticien (G Q87, sans montant fixé sur une séance) : son tarif,
+   * sinon le prix de la prestation par défaut, sinon {@code none}.
+   */
+  @Transactional(readOnly = true)
+  public BillingRate patientRate(UUID patientId, CurrentPractitioner me) {
+    return pricing(List.of(), Set.of(patientId), me).baseRateOf(patientId);
   }
 
   // ---- outils

@@ -24,8 +24,10 @@ import org.springframework.http.HttpStatusCode;
  * problème), SESSION_ALREADY_INVOICED avec {@code sessionEntryId} et PATIENT_ARCHIVED (409) à la
  * création d'un brouillon. Codes de M15-09 : BILLING_SETTINGS_INCOMPLETE (422, code racine avec
  * errors[]), EMPTY_INVOICE (422), INVOICE_NUMBER_CHANGED (409, {@code nextNumber}),
- * INVOICE_NOT_PAID (409), CREDIT_NOTE_NOT_DUPLICABLE (409), PDF_UNAVAILABLE (500). Une propriété de
- * problème ({@link #properties}) s'ajoute à la réponse ; une clé de message propre ({@link
+ * INVOICE_NOT_PAID (409), CREDIT_NOTE_NOT_DUPLICABLE (409), PDF_UNAVAILABLE (500). Codes de M15-10
+ * (L5.4) : PAYMENT_NOT_FOUND (404), INVOICE_NOT_PAYABLE (409), AMOUNT_EXCEEDS_BALANCE (409, {@code
+ * balanceDue} ou {@code refundDue} dans le problème), PAYMENT_NOT_CANCELLABLE (409). Une propriété
+ * de problème ({@link #properties}) s'ajoute à la réponse ; une clé de message propre ({@link
  * #messageKey}) donne un texte adapté à la route.
  */
 public class BillingException extends ProblemException {
@@ -260,6 +262,54 @@ public class BillingException extends ProblemException {
   public static BillingException pdfUnavailable() {
     return new BillingException(
         500, "PDF_UNAVAILABLE", null, null, "Le PDF de la facture est indisponible.");
+  }
+
+  /** Paiement inexistant ou d'un autre praticien (L5 : 404). */
+  public static BillingException paymentNotFound() {
+    return new BillingException(404, "PAYMENT_NOT_FOUND", null, null, "Paiement introuvable.");
+  }
+
+  /**
+   * Paiement d'une facture qui porte déjà un avoir émis (M15-10) : son annulation fausserait le
+   * remboursement dû de l'avoir ; rien ne change.
+   */
+  public static BillingException paymentNotCancellable() {
+    return new BillingException(
+        409,
+        "PAYMENT_NOT_CANCELLABLE",
+        null,
+        null,
+        "Ce paiement ne peut plus être annulé : la facture porte un avoir.");
+  }
+
+  /**
+   * Document qui ne reçoit pas de paiement (L3.3) : brouillon, facture annulée, ou avoir sans
+   * remboursement dû.
+   */
+  public static BillingException invoiceNotPayable() {
+    return new BillingException(
+        409, "INVOICE_NOT_PAYABLE", null, null, "Ce document ne peut pas recevoir de paiement.");
+  }
+
+  /**
+   * Montant au-delà du reste dû d'une facture (G Q90) : {@code balanceDue} dans le problème, en
+   * centimes.
+   */
+  public static BillingException amountExceedsBalance(long balanceDueCents) {
+    return new BillingException(
+            409, "AMOUNT_EXCEEDS_BALANCE", null, null, "Le montant dépasse le reste dû.")
+        .with("balanceDue", balanceDueCents);
+  }
+
+  /**
+   * Remboursement au-delà du remboursement encore dû d'un avoir (G Q90, Q91) : {@code refundDue}
+   * dans le problème, en centimes.
+   */
+  public static BillingException amountExceedsRefundDue(long refundDueCents) {
+    return new BillingException(
+            409, "AMOUNT_EXCEEDS_BALANCE", null, null, "Le montant dépasse le remboursement dû.")
+        .with("refundDue", refundDueCents)
+        .message("AMOUNT_EXCEEDS_BALANCE.refund");
   }
 
   /** Un préfixe de numérotation change alors qu'un numéro a déjà été attribué (G Q89). */

@@ -27,7 +27,7 @@ import org.springframework.data.domain.Persistable;
  * #requireDraft} refuse toute écriture (409 INVOICE_ISSUED). L'émission ({@link #issue} : numéro,
  * instantané de l'émetteur {@code issuer_snapshot}, montants figés, PDF) vient de M15-09, qui tient
  * aussi {@code paid_cents} pour un paiement enregistré à l'émission ; paiements et avoirs de M15-10
- * et M15-11.
+ * et M15-11. Sur un avoir, {@code paid_cents} compte les remboursements non annulés (M15-10).
  *
  * <p>Montants en centimes entiers (G Q84). Pour un brouillon, {@code subtotal_cents}, {@code
  * vat_cents} et {@code total_cents} sont recalculés à chaque écriture avec les réglages du moment ;
@@ -351,14 +351,69 @@ public class Invoice implements Persistable<UUID> {
 
   /**
    * Paiement enregistré sur une facture émise (G Q90) : {@code paid_cents} tenu dans la même
-   * transaction que la ligne {@code payment}.
+   * transaction que la ligne {@code payment} ; payé plus crédité ne dépasse jamais le total.
    */
   public void recordPayment(long amountCents, OffsetDateTime now) {
     if (!ISSUED.equals(status) || !KIND_INVOICE.equals(kind)) {
       throw new IllegalStateException("paiement sur une facture qui n'est pas émise");
     }
-    this.paidCents = Math.addExact(this.paidCents, amountCents);
+    long paid = Math.addExact(this.paidCents, amountCents);
+    if (Math.addExact(paid, creditedCents) > totalCents) {
+      // Défense en profondeur : l'appelant a déjà répondu 409 AMOUNT_EXCEEDS_BALANCE.
+      throw new IllegalStateException("paiement au-delà du reste dû");
+    }
+    this.paidCents = paid;
     this.updatedAt = Objects.requireNonNull(now);
+  }
+
+  /**
+   * Remboursement enregistré sur un avoir (G Q90, M15-10) : {@code paid_cents} de l'avoir compte ce
+   * qui a été remboursé, dans la même transaction que la ligne {@code payment} ; il ne dépasse
+   * jamais {@code refund_due_cents} (contrôlé par l'appelant, qui répond 409).
+   */
+  public void recordRefund(long amountCents, OffsetDateTime now) {
+    if (!KIND_CREDIT_NOTE.equals(kind) || !ISSUED.equals(status)) {
+      throw new IllegalStateException("remboursement hors d'un avoir émis");
+    }
+    long refunded = Math.addExact(this.paidCents, amountCents);
+    if (refunded > refundDueCents) {
+      throw new IllegalStateException("remboursement au-delà du remboursement dû");
+    }
+    this.paidCents = refunded;
+    this.updatedAt = Objects.requireNonNull(now);
+  }
+
+  /**
+   * Paiement ou remboursement annulé (M15-10) : {@code paid_cents} diminue de son montant, le reste
+   * dû (ou le remboursement dû d'un avoir) revient. Permis aussi sur une facture annulée depuis :
+   * l'annulation corrige une saisie, elle ne modifie pas le document.
+   */
+  public void cancelPayment(long amountCents, OffsetDateTime now) {
+    if (isDraft()) {
+      throw new IllegalStateException("paiement annulé sur un brouillon");
+    }
+    long paid = this.paidCents - amountCents;
+    if (amountCents <= 0 || paid < 0) {
+      throw new IllegalStateException("annulation d'un paiement inconnu de la facture");
+    }
+    this.paidCents = paid;
+    this.updatedAt = Objects.requireNonNull(now);
+  }
+
+  /** Reste dû d'une facture émise : total moins payé moins crédité, jamais négatif (L3.2). */
+  public long balanceDueCents() {
+    return InvoiceTotals.balanceDue(totalCents, paidCents, creditedCents);
+  }
+
+  /**
+   * Remboursement encore dû d'un avoir : {@code refund_due_cents} moins les remboursements non
+   * annulés ({@code paid_cents} de l'avoir), jamais négatif ; 0 pour une facture.
+   */
+  public long refundRemainingCents() {
+    if (!KIND_CREDIT_NOTE.equals(kind)) {
+      return 0L;
+    }
+    return Math.max(0L, refundDueCents - paidCents);
   }
 
   /** Montants du brouillon, recalculés à chaque écriture (L3.2). */

@@ -57,6 +57,13 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID>, Invoice
       @Param("from") LocalDate from,
       @Param("to") LocalDate to);
 
+  /**
+   * La facture du praticien porte-t-elle un document de cette nature et de cet état qui l'annule
+   * (avoir émis, M15-10 : un paiement ne s'annule plus) ?
+   */
+  boolean existsByCancelsInvoiceIdAndPractitionerIdAndKindAndStatus(
+      UUID cancelsInvoiceId, UUID practitionerId, String kind, String status);
+
   /** Avoirs émis sur une facture du praticien, par date d'émission puis numéro (M15-11). */
   @Query(
       """

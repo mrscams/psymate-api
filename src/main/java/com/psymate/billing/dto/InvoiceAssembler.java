@@ -106,7 +106,10 @@ public class InvoiceAssembler {
         totals.vat(),
         invoice.getPaidCents(),
         invoice.getCreditedCents(),
-        invoice.getRefundDueCents(),
+        // Remboursement encore dû d'un avoir : refund_due_cents moins ses remboursements (M15-10).
+        Invoice.KIND_CREDIT_NOTE.equals(invoice.getKind())
+            ? invoice.refundRemainingCents()
+            : invoice.getRefundDueCents(),
         nextNumberPreview,
         payments.stream()
             .map(

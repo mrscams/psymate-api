@@ -1346,6 +1346,64 @@ components:
         vat:
           $ref: '#/components/schemas/BillingVatRequest'
       type: object
+    BillingSummaryDto:
+      description: Chiffres de la facturation au jour de Europe/Paris. Montants en centimes d'euro entiers.
+      properties:
+        billableAmount:
+          description: Somme des tarifs des séances à facturer qui en ont un.
+          example: 42000
+          format: int64
+          type: integer
+        billableCount:
+          description: Nombre de séances à facturer.
+          example: 7
+          format: int32
+          type: integer
+        billableWithoutRate:
+          description: Nombre de séances à facturer sans tarif.
+          example: 0
+          format: int32
+          type: integer
+        collected:
+          description: 'Encaissé dans le mois : paiements non annulés reçus ce mois, remboursements déduits.'
+          example: 108000
+          format: int64
+          type: integer
+        month:
+          description: Mois courant (AAAA-MM), celui de collected.
+          example: 2026-11
+          type: string
+        oldestOverdueDays:
+          description: Jours de retard de la plus ancienne échéance dépassée. Null sans facture en retard.
+          example: 12
+          format: int32
+          type: integer
+        outstanding:
+          description: Somme des restes dus des factures émises.
+          example: 24000
+          format: int64
+          type: integer
+        outstandingCount:
+          description: Nombre de factures émises avec un reste dû.
+          example: 4
+          format: int32
+          type: integer
+        overdue:
+          description: Somme des restes dus des factures en retard.
+          example: 6000
+          format: int64
+          type: integer
+        overdueCount:
+          description: Nombre de factures en retard.
+          example: 1
+          format: int32
+          type: integer
+        paymentCount:
+          description: Nombre de paiements non annulés reçus dans le mois.
+          example: 18
+          format: int32
+          type: integer
+      type: object
     BillingVatDto:
       description: Régime de TVA et mention portée sur chaque facture (G Q92).
       properties:
@@ -3803,7 +3861,7 @@ components:
           format: int32
           type: integer
         paid:
-          description: Total payé en centimes (M15-10).
+          description: Total payé en centimes, paiements annulés exclus ; pour un avoir, total remboursé.
           example: 0
           format: int64
           type: integer
@@ -3819,7 +3877,7 @@ components:
           $ref: '#/components/schemas/InvoiceRecipientDto'
           description: Destinataire.
         refundDue:
-          description: 'Pour un avoir : montant à rembourser en centimes (M15-11).'
+          description: 'Pour un avoir : montant encore à rembourser en centimes, remboursements non annulés déduits (M15-10, M15-11).'
           example: 0
           format: int64
           type: integer
@@ -4892,6 +4950,58 @@ components:
           $ref: '#/components/schemas/AppointmentDefaultsDto'
           description: Défauts de création d'un rendez-vous pour ce patient.
       type: object
+    PatientBillingDto:
+      description: Où en est la facturation d'un patient. Montants en centimes d'euro entiers ; retard au jour de Europe/Paris.
+      properties:
+        balanceDue:
+          description: Somme des restes dus de ses factures émises.
+          example: 6000
+          format: int64
+          type: integer
+        billableCount:
+          description: Nombre de ses séances à facturer.
+          example: 2
+          format: int32
+          type: integer
+        dueInvoiceCount:
+          description: Nombre de ses factures émises avec un reste dû.
+          example: 1
+          format: int32
+          type: integer
+        nextDueOn:
+          description: Échéance la plus proche d'une facture avec un reste dû (la plus ancienne, donc une échéance passée si une facture est en retard). Null sans reste dû.
+          format: date
+          type: string
+        patient:
+          $ref: '#/components/schemas/BillingPatientRefDto'
+          description: Le patient.
+        rate:
+          description: 'Tarif commun en centimes : son tarif, sinon le prix de la prestation par défaut. Null si rateSource vaut none.'
+          example: 6000
+          format: int32
+          type: integer
+        rateSource:
+          description: 'Origine du tarif : patient, service ou none (session n''apparaît pas ici : aucun montant fixé sur une séance n''entre dans le tarif commun).'
+          enum:
+          - patient
+          - service
+          - none
+          type: string
+        recipient:
+          $ref: '#/components/schemas/PatientBillingRecipientDto'
+          description: Destinataire par défaut d'une nouvelle facture.
+      type: object
+    PatientBillingRecipientDto:
+      description: 'Destinataire qu''aurait une nouvelle facture : le tiers payeur du profil de facturation s''il est renseigné, sinon le patient avec l''adresse de son profil.'
+      properties:
+        addressLines:
+          description: Adresse, lignes séparées par des sauts de ligne. Null sans adresse.
+          type: string
+        name:
+          description: Nom du destinataire.
+          example: Hélène Roux
+          type: string
+      type: object
     PatientDto:
       description: Fiche d'un patient du praticien connecté, avec ses drapeaux actifs et ses tags. Chaque modification par PATCH incrémente currentVersion et archive un instantané consultable via GET /api/patients/{id}/versions.
       properties:
@@ -5039,6 +5149,109 @@ components:
           example: 2026-11-18T09:45:00Z
           format: date-time
           type: string
+      type: object
+    PaymentJournalItemDto:
+      description: Paiement ou remboursement du journal, avec son patient et partial. Montant en centimes d'euro entiers, toujours positif (un remboursement se reconnaît à kind).
+      properties:
+        amount:
+          description: Montant en centimes.
+          example: 6000
+          format: int64
+          type: integer
+        cancelledAt:
+          description: Instant d'annulation, ISO 8601 UTC. Null si le paiement vaut.
+          format: date-time
+          type: string
+        id:
+          description: Identifiant du paiement.
+          format: uuid
+          type: string
+        invoiceId:
+          description: Facture payée (ou avoir remboursé).
+          format: uuid
+          type: string
+        invoiceNumber:
+          description: Numéro de la facture (ou de l'avoir d'un remboursement).
+          example: F-2026-0042
+          type: string
+        kind:
+          description: 'Nature : payment ou refund.'
+          enum:
+          - payment
+          - refund
+          type: string
+        mode:
+          description: 'Mode : cash, cheque, transfer, card ou other.'
+          example: transfer
+          type: string
+        note:
+          description: Note. Null sans note.
+          type: string
+        partial:
+          description: 'true : paiement qui ne solde pas la facture (montant inférieur à ce qui restait dû juste avant lui : total moins avoirs moins les paiements non annulés reçus avant lui). Toujours false pour un remboursement.'
+          type: boolean
+        patient:
+          $ref: '#/components/schemas/BillingPatientRefDto'
+          description: Patient de la facture.
+        receivedOn:
+          description: Date de réception (AAAA-MM-JJ).
+          format: date
+          type: string
+        reference:
+          description: Référence (numéro de chèque…). Null sans référence.
+          type: string
+      type: object
+    PaymentModeTotalDto:
+      description: Somme nette d'un mode sur la période, remboursements déduits.
+      properties:
+        amount:
+          description: Montant net en centimes.
+          example: 18000
+          format: int64
+          type: integer
+        mode:
+          description: 'Mode : cash, cheque, transfer, card ou other.'
+          example: cheque
+          type: string
+      type: object
+    PaymentPageDto:
+      description: 'Une page du journal : date de réception décroissante, puis identifiant décroissant ; totaux de toute la période.'
+      properties:
+        items:
+          description: Paiements et remboursements de la page, annulés compris.
+          items:
+            $ref: '#/components/schemas/PaymentJournalItemDto'
+          type: array
+        nextCursor:
+          description: Curseur opaque de la page suivante (paramètre cursor). Null sur la dernière page.
+          type: string
+        totals:
+          $ref: '#/components/schemas/PaymentTotalsDto'
+          description: Totaux de toute la période.
+      type: object
+    PaymentTotalsDto:
+      description: 'Totaux de toute la période (pas de la page) : paiements annulés exclus, remboursements déduits ; le filtre de mode s''applique.'
+      properties:
+        amount:
+          description: 'Montant net en centimes : paiements moins remboursements.'
+          example: 108000
+          format: int64
+          type: integer
+        byMode:
+          description: Montant net par mode, modes présents sur la période seulement, dans l'ordre transfer, cheque, cash, card, other.
+          items:
+            $ref: '#/components/schemas/PaymentModeTotalDto'
+          type: array
+        paymentCount:
+          description: Nombre de paiements.
+          example: 18
+          format: int32
+          type: integer
+        refundCount:
+          description: Nombre de remboursements.
+          example: 1
+          format: int32
+          type: integer
       type: object
     Preferences:
       description: 'Préférences à plat du compte : 21 clés connues, aux noms pointés (par exemple "overview.view"), jamais imbriquées les unes dans les autres (seule la valeur de booking.windows est une liste d''objets). En lecture, les 21 clés sont toujours présentes (valeur enregistrée, sinon défaut selon la profession). En PATCH, toutes les clés sont optionnelles : null remet la clé à son défaut, une clé inconnue est ignorée. Les bornes de la journée de l''agenda doivent rester cohérentes : agenda.dayEndHour strictement supérieur à agenda.dayStartHour, sinon 422 OUT_OF_RANGE sur agenda.dayEndHour. Aucune règle croisée entre les clés booking.*.'
@@ -5929,6 +6142,47 @@ components:
       - body
       - modality
       - occurredFrom
+      type: object
+    RecordPaymentRequest:
+      description: Paiement reçu (facture émise) ou remboursement versé (avoir avec un remboursement dû). Tout autre champ est refusé (UNKNOWN_FIELD).
+      properties:
+        amount:
+          description: Montant en centimes, entier strictement positif, au plus le reste dû de la facture (ou le remboursement encore dû de l'avoir).
+          example: 6000
+          exclusiveMinimum: 0
+          format: int64
+          type: integer
+        mode:
+          description: 'Mode : transfer, cheque, cash, card ou other ; pour un paiement, un mode accepté par les réglages, other toujours (MODE_NOT_ACCEPTED sinon).'
+          enum:
+          - transfer
+          - cheque
+          - cash
+          - card
+          - other
+          example: cheque
+          minLength: 1
+          pattern: transfer|cheque|cash|card|other
+          type: string
+        note:
+          description: Note pour le praticien, 500 caractères au plus ; n'apparaît sur aucun document.
+          maxLength: 500
+          minLength: 0
+          type: string
+        receivedOn:
+          description: Date de réception (AAAA-MM-JJ), aujourd'hui au plus tard.
+          example: 2026-11-28T00:00:00Z
+          format: date
+          type: string
+        reference:
+          description: Référence (numéro de chèque, libellé du virement), 120 caractères au plus.
+          maxLength: 120
+          minLength: 0
+          type: string
+      required:
+      - amount
+      - mode
+      - receivedOn
       type: object
     RecoveryCodesResponse:
       description: Codes de secours de la 2FA, en clair, montrés une seule fois.
@@ -9698,6 +9952,44 @@ paths:
       summary: Remettre une séance à facturer
       tags:
       - 'Facturation : séances à facturer'
+  /api/billing/summary:
+    get:
+      description: 'Session praticien. Mois courant au jour de Europe/Paris : encaissé (paiements non annulés reçus ce mois, remboursements déduits) et nombre de paiements ; restes dus et nombre de factures émises concernées ; retards (échéance passée, reste dû positif) et jours de retard de la plus ancienne ; séances à facturer, somme de leurs tarifs (G Q87) et nombre de séances sans tarif.'
+      operationId: billingSummary
+      responses:
+        '200':
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/BillingSummaryDto'
+          description: Les chiffres.
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'UNAUTHENTICATED : aucune session valide (cookie absent, expiré ou révoqué).'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : limite de débit atteinte (en-tête Retry-After et champ retryAfterSeconds, en secondes).'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai.
+              schema:
+                format: int32
+                type: integer
+      summary: Chiffres du bandeau de la facturation
+      tags:
+      - 'Facturation : chiffres'
   /api/entries/{id}:
     delete:
       description: 'Session praticien, propriétaire du patient de l''entrée. Suppression logique : l''entrée reste lisible (archivedAt) et restaurable, mais sort de la chronologie, de l''export et des corrections. Idempotent : archiver une entrée déjà archivée renvoie aussi 204.'
@@ -10780,6 +11072,83 @@ paths:
       summary: Émet un brouillon
       tags:
       - 'Facturation : factures'
+  /api/invoices/{id}/payments:
+    post:
+      description: 'Session praticien. Facture émise : paiement reçu (kind payment), au plus le reste dû ; le statut devient partial ou paid. Avoir dont le remboursement dû est positif : remboursement versé (kind refund), au plus le remboursement encore dû. Le reste dû (paid) est tenu dans la même transaction, sous verrou de la facture ; historique payment_recorded (identifiant et mode, sans montant). Répond le paiement créé.'
+      operationId: recordPayment
+      parameters:
+      - description: Identifiant de la facture ou de l'avoir.
+        example: 3f8e2b1a-6c4d-4e57-9a0b-1d2c3e4f5a6b
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordPaymentRequest'
+        required: true
+      responses:
+        '201':
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/BillingPaymentDto'
+          description: Paiement enregistré.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'MALFORMED_REQUEST : identifiant qui n''est pas un UUID, ou corps JSON illisible.'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'UNAUTHENTICATED : aucune session valide (cookie absent, expiré ou révoqué).'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'INVOICE_NOT_FOUND : facture inexistante ou d''un autre praticien.'
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'INVOICE_NOT_PAYABLE : brouillon, facture annulée, ou avoir sans remboursement dû. AMOUNT_EXCEEDS_BALANCE : montant au-delà du reste dû (balanceDue dans le problème, en centimes) ou, pour un avoir, du remboursement encore dû (refundDue).'
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'VALIDATION_FAILED avec errors[] : amount REQUIRED, OUT_OF_RANGE (pas strictement positif, ou au-delà d''un entier 32 bits) ou INVALID_FORMAT (décimal, chaîne) ; mode REQUIRED, INVALID_VALUE ou MODE_NOT_ACCEPTED (paiement dont le mode est absent des modes acceptés ; other toujours accepté) ; receivedOn REQUIRED, INVALID_FORMAT ou OUT_OF_RANGE (date future) ; reference OUT_OF_RANGE (120 caractères) ; note OUT_OF_RANGE (500 caractères) ; UNKNOWN_FIELD.'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : limite de débit atteinte (en-tête Retry-After et champ retryAfterSeconds, en secondes).'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai.
+              schema:
+                format: int32
+                type: integer
+      summary: Enregistre un paiement
+      tags:
+      - 'Facturation : paiements'
   /api/invoices/{id}/pdf:
     get:
       description: 'Session praticien. application/pdf, A4, en français. Brouillon : rendu à la demande avec le filigrane « Brouillon » et les réglages du moment ; fichier facture-brouillon.pdf. Facture émise ou avoir : le fichier rangé à l''émission, tel quel (il ne change pas si les réglages changent) ; fichier {numéro}.pdf. variant=receipted : facture acquittée rendue à la demande (titre « Facture acquittée », tampon « Acquittée », paiements), pour une facture entièrement réglée ; fichier {numéro}-acquittee.pdf.'
@@ -13508,6 +13877,65 @@ paths:
       summary: Liste les rendez-vous à venir d'un patient et ses défauts de création
       tags:
       - Agenda
+  /api/patients/{id}/billing:
+    get:
+      description: 'Session praticien. Pour la fiche d''un patient (archivé compris) : somme des restes dus de ses factures émises et leur nombre, échéance la plus proche d''une facture avec un reste dû, nombre de séances à facturer, tarif commun (son tarif, sinon le prix de la prestation par défaut) et son origine, destinataire par défaut d''une nouvelle facture.'
+      operationId: patientBilling
+      parameters:
+      - description: Identifiant du patient.
+        example: 3f8e2b1a-6c4d-4e57-9a0b-1d2c3e4f5a6b
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/PatientBillingDto'
+          description: La facturation du patient.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'MALFORMED_REQUEST : identifiant qui n''est pas un UUID.'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'UNAUTHENTICATED : aucune session valide (cookie absent, expiré ou révoqué).'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'PATIENT_NOT_FOUND : patient inexistant ou d''un autre praticien.'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : limite de débit atteinte (en-tête Retry-After et champ retryAfterSeconds, en secondes).'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai.
+              schema:
+                format: int32
+                type: integer
+      summary: Facturation d'un patient
+      tags:
+      - 'Facturation : chiffres'
   /api/patients/{id}/billing-profile:
     get:
       description: Session praticien, propriétaire du patient. Tous les champs sont null tant que rien n'est enregistré. Lisible aussi pour un patient archivé. Le patient d'un autre praticien répond 404.
@@ -15261,6 +15689,311 @@ paths:
       summary: Liste l'historique des versions de la fiche d'un patient
       tags:
       - Patients
+  /api/payments:
+    get:
+      description: 'Session praticien. Paiements et remboursements reçus de from à to inclus (date de réception ; chaque borne facultative), d''un seul mode si mode est donné, annulés compris (cancelledAt) : date de réception décroissante, puis identifiant décroissant ; pagination par curseur. totals porte sur toute la période et le mode demandés, pas sur la page : paiements annulés exclus, remboursements déduits.'
+      operationId: listPayments
+      parameters:
+      - description: Première date de réception incluse (AAAA-MM-JJ).
+        in: query
+        name: from
+        required: false
+        schema:
+          format: date
+          type: string
+      - description: Dernière date de réception incluse (AAAA-MM-JJ).
+        in: query
+        name: to
+        required: false
+        schema:
+          format: date
+          type: string
+      - description: 'Un seul mode : transfer, cheque, cash, card ou other.'
+        in: query
+        name: mode
+        required: false
+        schema:
+          enum:
+          - transfer
+          - cheque
+          - cash
+          - card
+          - other
+          type: string
+      - description: Curseur opaque (nextCursor de la page précédente).
+        in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - description: Taille de la page, de 1 à 100 ; 50 par défaut.
+        in: query
+        name: limit
+        required: false
+        schema:
+          format: int32
+          maximum: 100
+          minimum: 1
+          type: integer
+      responses:
+        '200':
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/PaymentPageDto'
+          description: Une page du journal et ses totaux.
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'UNAUTHENTICATED : aucune session valide (cookie absent, expiré ou révoqué).'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'VALIDATION_FAILED avec errors[] : from, to INVALID_FORMAT ; to OUT_OF_RANGE (avant from) ; mode INVALID_VALUE ; limit OUT_OF_RANGE (1 à 100) ou INVALID_FORMAT ; cursor INVALID_FORMAT.'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : limite de débit atteinte (en-tête Retry-After et champ retryAfterSeconds, en secondes).'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai.
+              schema:
+                format: int32
+                type: integer
+      summary: Journal des encaissements
+      tags:
+      - 'Facturation : paiements'
+  /api/payments/export:
+    get:
+      description: 'Session praticien. Téléchargement direct (Content-Disposition), en français, des paiements et remboursements non annulés reçus de from à to inclus (un an au plus), du plus ancien au plus récent. Colonnes : date (JJ/MM/AAAA), numéro de la facture ou de l''avoir, mode, référence, montant ; le nom complet du patient (après le numéro) seulement avec identity=full_name : par défaut, aucun nom. CSV : UTF-8 avec marque d''ordre des octets, séparateur point-virgule, fins de ligne CRLF, montants en euros à virgule (60,00 ; négatifs pour un remboursement). PDF : A4, mêmes colonnes, totaux de la période par mode. Fichier encaissements-{from}-{to}.csv ou .pdf.'
+      operationId: exportPayments
+      parameters:
+      - description: Première date de réception incluse (AAAA-MM-JJ). Obligatoire.
+        in: query
+        name: from
+        required: false
+        schema:
+          format: date
+          type: string
+      - description: Dernière date de réception incluse (AAAA-MM-JJ), moins d'un an après from. Obligatoire.
+        in: query
+        name: to
+        required: false
+        schema:
+          format: date
+          type: string
+      - description: csv (par défaut) ou pdf.
+        in: query
+        name: format
+        required: false
+        schema:
+          enum:
+          - csv
+          - pdf
+          type: string
+      - description: 'document_number (par défaut) : aucun nom ; full_name : nom complet du patient.'
+        in: query
+        name: identity
+        required: false
+        schema:
+          enum:
+          - document_number
+          - full_name
+          type: string
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                format: binary
+                type: string
+            text/csv:
+              schema:
+                format: binary
+                type: string
+          description: Le fichier, en pièce jointe (Content-Disposition).
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'UNAUTHENTICATED : aucune session valide (cookie absent, expiré ou révoqué).'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'VALIDATION_FAILED avec errors[] : from, to REQUIRED ou INVALID_FORMAT ; to OUT_OF_RANGE (avant from, ou un an ou plus après from) ; format INVALID_VALUE (csv ou pdf) ; identity INVALID_VALUE (document_number ou full_name).'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : limite de débit atteinte (en-tête Retry-After et champ retryAfterSeconds, en secondes).'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai.
+              schema:
+                format: int32
+                type: integer
+        '500':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'PDF_UNAVAILABLE : le PDF n''a pas pu être produit.'
+      summary: Exporte le journal des encaissements
+      tags:
+      - 'Facturation : paiements'
+  /api/payments/{id}/cancel:
+    post:
+      description: 'Session praticien. Pose cancelledAt ; la ligne reste (aucun paiement n''est supprimé) ; le reste dû de la facture (ou le remboursement dû de l''avoir) revient ; historique payment_cancelled. Idempotent : un paiement déjà annulé est répondu tel quel. Un paiement (kind payment) d''une facture qui porte un avoir émis ne s''annule plus ; un remboursement s''annule toujours. Répond le paiement annulé.'
+      operationId: cancelPayment
+      parameters:
+      - description: Identifiant du paiement.
+        example: 3f8e2b1a-6c4d-4e57-9a0b-1d2c3e4f5a6b
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/BillingPaymentDto'
+          description: Paiement annulé.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'MALFORMED_REQUEST : identifiant qui n''est pas un UUID, ou corps JSON illisible.'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'UNAUTHENTICATED : aucune session valide (cookie absent, expiré ou révoqué).'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'PAYMENT_NOT_FOUND : paiement inexistant ou d''un autre praticien.'
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'PAYMENT_NOT_CANCELLABLE : paiement d''une facture qui porte un avoir émis (le remboursement dû de l''avoir en tient compte) ; rien ne change.'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : limite de débit atteinte (en-tête Retry-After et champ retryAfterSeconds, en secondes).'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai.
+              schema:
+                format: int32
+                type: integer
+      summary: Annule un paiement
+      tags:
+      - 'Facturation : paiements'
+  /api/payments/{id}/receipt:
+    get:
+      description: 'Session praticien. application/pdf, A4, en français, rendu à la demande (jamais rangé) : émetteur de la facture, destinataire, date, mode, référence, montant, total de la facture et reste à régler à ce jour ; pour un remboursement, le numéro de l''avoir. Un paiement annulé garde son reçu, marqué « Annulé ». La note n''y figure pas. Fichier recu-{numéro}-{date}.pdf.'
+      operationId: paymentReceipt
+      parameters:
+      - description: Identifiant du paiement.
+        example: 3f8e2b1a-6c4d-4e57-9a0b-1d2c3e4f5a6b
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                format: binary
+                type: string
+          description: Le PDF, en pièce jointe (Content-Disposition).
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'MALFORMED_REQUEST : identifiant qui n''est pas un UUID, ou corps JSON illisible.'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'UNAUTHENTICATED : aucune session valide (cookie absent, expiré ou révoqué).'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'PAYMENT_NOT_FOUND : paiement inexistant ou d''un autre praticien.'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : limite de débit atteinte (en-tête Retry-After et champ retryAfterSeconds, en secondes).'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai.
+              schema:
+                format: int32
+                type: integer
+        '500':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'PDF_UNAVAILABLE : le PDF n''a pas pu être produit.'
+      summary: Télécharge le reçu d'un paiement
+      tags:
+      - 'Facturation : paiements'
   /api/public/booking/manage:
     post:
       description: 'Public, sans session ni cookie ; 60 requêtes par minute et par IP ; Cache-Control: no-store. Le jeton du lien de gestion (/rendez-vous/gerer/{jeton}) voyage dans le corps. Rend l''état du rendez-vous (pending, confirmed, cancelled avec cancelledBy, past), ses horaires, sa modalité et le praticien ; jamais le nom, l''e-mail ni le téléphone du demandeur. Le lien reste valable même si le praticien a désactivé la prise de rendez-vous ou dépublié sa fiche (slug et displayName valent alors null).'
@@ -16567,8 +17300,12 @@ tags:
   name: 'Administration : vocabulaire de l''annuaire'
 - description: 'Agenda du praticien : rendez-vous planifiés, fenêtre de la grille, conflits d''un créneau et rendez-vous d''un patient. Dates en UTC ISO 8601 ; le client convertit dans le fuseau du praticien. Aucune synchronisation externe dans cette version.'
   name: Agenda
+- description: 'Chiffres calculés par l''API au jour de Europe/Paris : encaissé du mois, restes dus, retards, séances à facturer. Montants en centimes d''euro entiers.'
+  name: 'Facturation : chiffres'
 - description: 'Brouillons de facture, liste et lecture des factures. Montants en centimes d''euro entiers (6000 = 60,00 €). Une ligne de séance ne porte aucun texte clinique : une date et une désignation.'
   name: 'Facturation : factures'
+- description: 'Paiements reçus et remboursements, journal des encaissements, reçu et export. Montants en centimes d''euro entiers (6000 = 60,00 €). Un paiement ne se supprime pas : il s''annule.'
+  name: 'Facturation : paiements'
 - description: 'Prestations du praticien et leurs prix, en centimes d''euro entiers (6000 = 60,00 €). Une prestation par défaut au plus, 50 prestations actives au plus. Une prestation ne se supprime jamais : elle s''archive.'
   name: 'Facturation : prestations'
 - description: 'Profil de facturation d''un patient : tarif en centimes d''euro entiers (5500 = 55,00 €), adresse de facturation, tiers payeur. Ce n''est pas une donnée clinique.'

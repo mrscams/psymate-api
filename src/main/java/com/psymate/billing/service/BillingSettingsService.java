@@ -236,6 +236,18 @@ public class BillingSettingsService {
   }
 
   /**
+   * Modes de paiement acceptés par les réglages du moment (M15-10 : 422 MODE_NOT_ACCEPTED), ceux
+   * par défaut sans réglages enregistrés ; {@code other} est toujours accepté par l'appelant.
+   */
+  @Transactional(readOnly = true)
+  public List<String> acceptedModes(UUID practitionerId) {
+    return settings
+        .findById(practitionerId)
+        .map(BillingSettings::getAcceptedModes)
+        .orElse(BillingSettings.DEFAULT_ACCEPTED_MODES);
+  }
+
+  /**
    * Prochain numéro de facture de la suite d'une année ({@code nextNumberPreview} d'un brouillon,
    * M15-08) : dernier numéro attribué plus un, formaté avec le préfixe donné. Simple aperçu : le
    * numéro n'est attribué qu'à l'émission, sous verrou (M15-09).

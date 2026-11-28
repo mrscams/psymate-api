@@ -1,5 +1,6 @@
 package com.psymate.billing.repository;
 
+import com.psymate.billing.model.BillingOutstanding;
 import com.psymate.billing.model.InvoiceCursor;
 import com.psymate.billing.model.InvoiceListCriteria;
 import com.psymate.billing.model.InvoiceSummaryRow;
@@ -160,6 +161,47 @@ class InvoiceNativeQueriesImpl implements InvoiceNativeQueries {
             .setParameter("practitioner", practitionerId)
             .getResultList();
     return new LinkedHashSet<>(ids);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public BillingOutstanding outstanding(UUID practitionerId, UUID patientId, LocalDate today) {
+    String sql =
+        """
+        select count(*) filter (where x.balance > 0),
+          coalesce(sum(x.balance) filter (where x.balance > 0), 0),
+          count(*) filter (where x.balance > 0 and x.due_on < cast(:today as date)),
+          coalesce(sum(x.balance) filter (where x.balance > 0
+            and x.due_on < cast(:today as date)), 0),
+          max(cast(:today as date) - x.due_on) filter (where x.balance > 0
+            and x.due_on < cast(:today as date)),
+          min(x.due_on) filter (where x.balance > 0)
+        from (
+          select greatest(i.total_cents - i.paid_cents - i.credited_cents, 0) as balance,
+            coalesce(i.due_on, case i.due_term when 'days_15' then i.issue_date + 15
+                                               when 'days_30' then i.issue_date + 30
+                                               else i.issue_date end) as due_on
+          from invoice i
+          where i.practitioner_id = :practitioner and i.kind = 'invoice'
+            and i.status = 'issued'
+        """
+            + (patientId == null ? "" : " and i.patient_id = :patient")
+            + ") x";
+    Query query =
+        em.createNativeQuery(sql)
+            .setParameter("practitioner", practitionerId)
+            .setParameter("today", today);
+    if (patientId != null) {
+      query.setParameter("patient", patientId);
+    }
+    Object[] r = (Object[]) query.getSingleResult();
+    return new BillingOutstanding(
+        ((Number) r[1]).longValue(),
+        ((Number) r[0]).intValue(),
+        ((Number) r[3]).longValue(),
+        ((Number) r[2]).intValue(),
+        r[4] == null ? null : ((Number) r[4]).intValue(),
+        localDate(r[5]));
   }
 
   private List<InvoiceSummaryRow> run(

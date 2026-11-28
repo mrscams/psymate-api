@@ -1,6 +1,6 @@
 # tools/seed : données fictives et tests de charge (M7-01)
 
-Générateur de patients fictifs, de leur agenda, de leur Profil 360 et de la prise de rendez-vous en ligne pour PsyMate (C3, E5.5, G Q22, M11-09, M13-03, M14-08), plus une démonstration en arabe (M16-06). Il n'écrit **jamais** de donnée en SQL : tout passe par l'API REST d'une instance locale, donc par les mêmes règles que l'application (séance obligatoire, versions, matrice des liens E5.3, `author_type = 'practitioner'`). Une seule exception, l'approbation des comptes de Claire et de Karim (voir « Prise de rendez-vous en ligne »).
+Générateur de patients fictifs, de leur agenda, de leur Profil 360 et de la prise de rendez-vous en ligne pour PsyMate (C3, E5.5, G Q22, M11-09, M13-03, M14-08), plus une démonstration en arabe (M16-06) et la facturation de démonstration (M15-12). Il n'écrit **jamais** de donnée en SQL : tout passe par l'API REST d'une instance locale, donc par les mêmes règles que l'application (séance obligatoire, versions, matrice des liens E5.3, `author_type = 'practitioner'`). Une seule exception, l'approbation des comptes de Claire et de Karim (voir « Prise de rendez-vous en ligne »).
 
 Projet Maven autonome (`com.psymate.tools:psymate-seed`), **sans aucune dépendance d'exécution** : JDK 21 seul, JSON maison (`Json`), `java.net.http` pour les appels.
 
@@ -136,6 +136,43 @@ Idempotence : la préférence n'est posée que si elle ne vaut pas déjà `ar`, 
 
 Contrôle final (lecture, `Accept-Language: ar`) : la préférence vaut `ar`, chaque titre du plan se relit tel quel dans la timeline, et les catalogues portent leur libellé arabe : `labelAr` sur les 29 émotions globales (`GET /api/vocabulary/emotions`), les types d'entrée et les types de lien, `inverseLabelAr` sur les types de lien orientés ; le dossier passe aussi par le contrôle commun (`authorType`, `sessionId`). Exemple au premier passage : `Démonstration en arabe : nour.seed@example.test, préférence locale = ar (posée maintenant) ; dossier « SEED · Youssef A. » créé (3 séances, 9 entrées, 7 liens) ; catalogues lus avec Accept-Language: ar : labelAr sur 29/29 émotions globales, 6/6 types d'entrée, 8/8 types de lien, inverseLabelAr sur 7/7 types orientés : OK` ; à la relance, `Démonstration en arabe : nour.seed@example.test, préférence locale = ar (déjà posée) ; dossier « SEED · Youssef A. » déjà présent ; catalogues lus avec Accept-Language: ar : labelAr sur 29/29 émotions globales, 6/6 types d'entrée, 8/8 types de lien, inverseLabelAr sur 7/7 types orientés : OK`. `ArabicStoryTest` vérifie sans réseau le plan (règles de E, types et textes en arabe, entrée mixte, chiffres latins, comptes rendus), le compte, et les décisions de `ArabicSeeder` (préférence, titres relus, catalogues).
 
+## Facturation de démonstration (M15-12, tailles `small` et `medium`)
+
+Après la démonstration en arabe, le seed écrit la facturation (document L, `docs/L-plan-facturation-api.md`) de Claire et de Karim, **par l'API seulement** (`BillingScenario`, pur et déterministe, puis `BillingSeeder`). Nour n'a pas de facturation.
+
+| Quoi | Claire Martin (démonstration) | Karim Haddad |
+| --- | --- | --- |
+| Réglages (`PUT /api/me/billing-settings`) | SIRET factice `99000123400014` (clé de Luhn valide), `health_exempt`, « Cabinet de psychologie, 14 rue des Exemples, 69003 Lyon », `cabinet.claire.seed@example.test`, `+33 6 39 98 00 01`, préfixes `F` et `AV`, échéance à réception, ordre des chèques « Claire Martin », modes acceptés virement, chèque, espèces, carte, mention de bas de page | SIRET `99000567800018`, « Cabinet de psychiatrie, 27 avenue des Essais, 69100 Villeurbanne », `cabinet.karim.seed@example.test`, `+33 6 39 98 00 02`, le reste comme Claire |
+| Prestations | Séance individuelle (50 min, 60 €, par défaut), Séance de couple (80 min, 90 €), Compte rendu écrit (30 €) | Consultation de suivi (30 min, 55 €, par défaut), Consultation longue (60 min, 80 €), Compte rendu écrit (30 €) |
+| Profils de facturation (`billing-profile`) | patients d'indice 0, 3, 6… (par nom) : une adresse ; 1, 4, 7… : une adresse et un tarif de 50 € ; les autres rien | même règle, tarif de 45 € |
+
+Pas d'IBAN : la route exige le mot de passe, et la démonstration n'en a pas besoin (`showBankDetails` faux).
+
+**Séances.** Chaque séance close par le seed devient « à facturer » (écoute de `SessionClosed`), soit des années d'historique, alors que l'application ne reprend pas les séances closes avant sa mise en service (L10). Les patients facturés sont les 4 premiers par nom ; pour chacun, les séances les plus récentes (de kind `session` et closes, lues une à une par `GET /api/entries/{id}` : la séance d'accueil est écartée) servent de matière, 16 au moins en tout en plus de la plus récente de chacun ; leurs séances plus anciennes sont écartées (`POST …/dismiss`, réparties sur plusieurs sessions au-delà de 150). Chez un patient non facturé (`medium`), les séances des 30 derniers jours restent à facturer, les autres sont écartées. Les séances laissées à facturer sont créées tout de suite (`POST …/restore`), sans attendre l'écoute asynchrone. Toutes les séances closes ont donc leur ligne `billable_session` à la fin du premier passage.
+
+**Factures**, de la plus ancienne à la plus récente, sur les séances de matière par ordre chronologique (date d'émission : le lendemain de la séance, jamais dans le futur, jamais avant la précédente : l'API refuse une émission antérieure à la dernière de la suite) :
+
+| Numéro | Statut à la fin | Comment |
+| --- | --- | --- |
+| `F-AAAA-0001` | `paid` | réglée en espèces à l'émission (`alreadyPaid`) |
+| `F-AAAA-0002` | `paid` | chèque reçu quatre jours plus tard (`POST …/payments`, référence) |
+| `F-AAAA-0003` | `void` | annulée par l'avoir total `AV-AAAA-0001` (« erreur de destinataire ») ; sa séance redevient à facturer |
+| `F-AAAA-0004` | `paid` | virement reçu six jours plus tard |
+| `F-AAAA-0005` | `due`, **en retard** | échéance à réception, rien de payé |
+| `F-AAAA-0006` | `partial` | une séance et une ligne libre « Compte rendu écrit » (30 €) ; avoir partiel `AV-AAAA-0002` sur la ligne libre (motif `other`, « Compte rendu finalement non demandé ») ; échéance dans 15 jours |
+| `F-AAAA-0007` | `paid` | réglée par carte à l'émission |
+| `F-AAAA-0008` | `partial` | 20 € reçus par chèque aujourd'hui ; échéance dans 15 jours |
+| `F-AAAA-0009` | `paid` | « autre moyen » (CESU) reçu aujourd'hui |
+| `F-AAAA-0010` | `due` | échéance dans 15 jours |
+| brouillon | `draft` | une séance au tarif retenu |
+| brouillon | `draft` | une séance facturée avec la seconde prestation (ligne de séance donnée) |
+
+Restent à facturer : la séance la plus récente de chaque patient facturé, les plus anciennes séances de matière non facturées et celle de la facture annulée ; la plus récente des autres est écartée (« écartées » des 90 derniers jours). Une prestation par défaut existe : aucune séance n'est sans tarif (`rateSource none` impossible), donc `billableWithoutRate` vaut 0, seule case nulle du résumé.
+
+Idempotence : réglages, prestations (par libellé) et profils sont relus et seuls les écarts sont écrits ; les séances et les factures ne sont écrites que si `GET /api/invoices` est vide (« factures déjà présentes » sinon), comme l'agenda. Une écriture interrompue au milieu des factures n'est pas complétée par une relance : le contrôle final le signale, et `make db-reset` puis `make seed` repart de zéro.
+
+Contrôle final (lecture), pour Claire et Karim : `GET /api/billing/summary` non nul dans chaque case (`collected`, `paymentCount`, `outstanding`, `outstandingCount`, `overdue`, `overdueCount`, `billableCount`, `billableAmount` ; `billableWithoutRate` présent), chaque statut de L3.2 (`draft`, `due`, `partial`, `paid`, `void`) sur au moins une facture, une facture en retard, un avoir sur une facture `void` et un avoir partiel, un encaissement net par chacun des cinq modes (`GET /api/payments`, `totals.byMode`). Exemple au premier passage (28 novembre 2026, base neuve) : `Facturation de Claire : réglages enregistrés, 3 prestation(s) créée(s), 2 profil(s) de facturation écrit(s) ; 93 séance(s) écartée(s), 5 laissée(s) à facturer ; 10 factures émises (…), 2 brouillons, 6 paiements, avoirs AV-2026-0001, AV-2026-0002.` puis `Contrôle de la facturation de Claire : factures par statut {draft=2, due=2, paid=5, partial=2, void=1}, 2 avoir(s) ; chiffres collected 8000, paymentCount 2, outstanding 20000, outstandingCount 4, overdue 6000, overdueCount 1, billableCount 6, billableAmount 34000, billableWithoutRate 0 : OK` ; à la relance, `Facturation de Claire : réglages déjà en place, 0 prestation(s) créée(s), 0 profil(s) de facturation écrit(s) ; factures déjà présentes (14), rien d'écrit.` `BillingScenarioTest` vérifie sans réseau le plan (chaque statut, un paiement par mode, une facture en retard, les deux avoirs, l'émission chronologique, les séances écartées et laissées à facturer, le déterminisme, le SIRET), les décisions d'idempotence de `BillingSeeder` et les règles du contrôle final.
+
 ## Idempotence
 
 Avant d'écrire, le seed liste les patients du praticien (toutes les pages). Un patient du plan dont le `displayName` existe déjà est **ignoré** (compté « déjà présent »). Relancer `make seed` ne duplique donc rien ; seul un plan plus grand ajoute les patients manquants. Si l'écriture d'un patient échoue en route, son dossier partiel est archivé (suppression logique) pour qu'une relance le recrée proprement.
@@ -151,7 +188,7 @@ Codes de sortie : `0` tout est écrit et le contrôle final passe ; `1` erreur d
 
 ## Contrôle final
 
-Lecture seule, par l'API : pour chaque patient du plan (créé ou déjà présent), pagination de la timeline (200 par page, `includePrivate=true`) et vérification que `authorType` vaut `practitioner` partout et que toute entrée autre qu'une séance porte un `sessionId` ; puis lecture du Profil 360 (`GET /api/patients/{id}/profile-items`) et vérification du tri de J3 (rubriques dans l'ordre `history`, `family`, `health`, `values_goals` ; dans `history`, `periodYear` croissant, absents en dernier, puis `createdAt` ; ailleurs `createdAt`) et de la période réservée à `history`. Affiche par exemple : `Contrôle : 1253 entrées, author_type = practitioner partout, session_id présent partout ; 49 informations de profil, triées, période seulement dans history : OK`.
+Lecture seule, par l'API : pour chaque patient du plan (créé ou déjà présent), pagination de la timeline (200 par page, `includePrivate=true`) et vérification que `authorType` vaut `practitioner` partout et que toute entrée autre qu'une séance porte un `sessionId` ; puis lecture du Profil 360 (`GET /api/patients/{id}/profile-items`) et vérification du tri de J3 (rubriques dans l'ordre `history`, `family`, `health`, `values_goals` ; dans `history`, `periodYear` croissant, absents en dernier, puis `createdAt` ; ailleurs `createdAt`) et de la période réservée à `history`. Affiche par exemple : `Contrôle : 1253 entrées, author_type = practitioner partout, session_id présent partout ; 49 informations de profil, triées, période seulement dans history : OK`. Avec `small` et `medium`, contrôle de la facturation de Claire et de Karim (voir « Facturation de démonstration »).
 
 ## Limites
 

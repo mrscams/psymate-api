@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
@@ -103,7 +104,8 @@ public final class BillingSeeder {
           .append(" factures émises (");
       List<String> parts = new ArrayList<>();
       numbers.forEach(
-          (role, list) -> parts.add(role.name().toLowerCase() + " " + String.join(", ", list)));
+          (role, list) ->
+              parts.add(role.name().toLowerCase(Locale.ROOT) + " " + String.join(", ", list)));
       sb.append(String.join(" ; ", parts))
           .append("), ")
           .append(drafts)

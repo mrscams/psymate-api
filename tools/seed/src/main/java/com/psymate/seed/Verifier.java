@@ -163,6 +163,13 @@ public final class Verifier {
           "billableCount",
           "billableAmount");
 
+  /**
+   * Cases du mois courant : exigées seulement au passage qui a écrit les factures (paiements reçus
+   * aujourd'hui) ; un mois plus tard elles retombent à 0 sans que le seed puisse rien réécrire, et
+   * ne donnent alors qu'un avertissement.
+   */
+  static final List<String> SUMMARY_MONTHLY = List.of("collected", "paymentCount");
+
   static final List<String> STATUSES = List.of("draft", "due", "partial", "paid", "void");
 
   static final List<String> MODES = List.of("cash", "cheque", "transfer", "card", "other");
@@ -173,7 +180,8 @@ public final class Verifier {
       Map<String, Object> summary,
       Map<String, Integer> statuses,
       int creditNotes,
-      List<String> violations) {
+      List<String> violations,
+      List<String> warnings) {
 
     public boolean ok() {
       return violations.isEmpty();
@@ -194,6 +202,7 @@ public final class Verifier {
       }
       figures.add("billableWithoutRate " + summary.get("billableWithoutRate"));
       sb.append(String.join(", ", figures));
+      warnings.forEach(w -> sb.append(" ; avertissement : ").append(w));
       if (ok()) {
         return sb.append(" : OK").toString();
       }
@@ -206,8 +215,11 @@ public final class Verifier {
   /**
    * Lecture seule : {@code GET /api/billing/summary}, toutes les pages de {@code GET /api/invoices}
    * et les totaux de {@code GET /api/payments}.
+   *
+   * @param invoicesWritten vrai si ce passage a écrit les factures : les cases du mois courant
+   *     ({@link #SUMMARY_MONTHLY}) sont alors exigées, sinon elles ne donnent qu'un avertissement
    */
-  public static BillingReport verifyBilling(String who, ApiClient api) {
+  public static BillingReport verifyBilling(String who, ApiClient api, boolean invoicesWritten) {
     Map<String, Object> summary = api.get("/api/billing/summary", 200).json();
     List<Map<?, ?>> invoices = new ArrayList<>();
     String cursor = null;
@@ -235,7 +247,26 @@ public final class Verifier {
         summary,
         statusCounts(invoices),
         (int) invoices.stream().filter(i -> "credit_note".equals(i.get("kind"))).count(),
-        billingProblems(summary, invoices, totals));
+        billingProblems(summary, invoices, totals, invoicesWritten),
+        billingWarnings(summary, invoicesWritten));
+  }
+
+  /** Cases du mois courant nulles quand elles ne sont pas exigées (passage sans écriture). */
+  static List<String> billingWarnings(Map<String, Object> summary, boolean invoicesWritten) {
+    List<String> warnings = new ArrayList<>();
+    if (!invoicesWritten) {
+      for (String key : SUMMARY_MONTHLY) {
+        if (!(summary.get(key) instanceof Number n) || n.longValue() <= 0) {
+          warnings.add(
+              "summary."
+                  + key
+                  + " = "
+                  + summary.get(key)
+                  + " (aucun paiement ce mois-ci : factures écrites un mois précédent)");
+        }
+      }
+    }
+    return warnings;
   }
 
   /** Nombre de factures (hors avoirs) par statut. */
@@ -253,12 +284,20 @@ public final class Verifier {
    * Critères de M15-12 : chaque case du résumé non nulle ({@code billableWithoutRate} présent, nul
    * permis : une prestation par défaut existe, aucune séance n'est donc sans tarif) ; chaque statut
    * de L3.2 sur au moins une facture ; une facture en retard ; un avoir qui annule une facture
-   * ({@code void}) et un avoir partiel ; un encaissement net positif par chacun des cinq modes.
+   * ({@code void}) et un avoir partiel ; un encaissement net positif par chacun des cinq modes. Les
+   * cases du mois courant ({@link #SUMMARY_MONTHLY}) ne sont exigées que si {@code
+   * invoicesWritten}.
    */
   static List<String> billingProblems(
-      Map<String, Object> summary, List<Map<?, ?>> invoices, Map<String, Object> paymentTotals) {
+      Map<String, Object> summary,
+      List<Map<?, ?>> invoices,
+      Map<String, Object> paymentTotals,
+      boolean invoicesWritten) {
     List<String> problems = new ArrayList<>();
     for (String key : SUMMARY_NON_ZERO) {
+      if (!invoicesWritten && SUMMARY_MONTHLY.contains(key)) {
+        continue;
+      }
       if (!(summary.get(key) instanceof Number n) || n.longValue() <= 0) {
         problems.add("summary." + key + " = " + summary.get(key) + ", non nul attendu");
       }

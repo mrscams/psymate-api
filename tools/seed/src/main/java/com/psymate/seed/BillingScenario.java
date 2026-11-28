@@ -440,6 +440,7 @@ public final class BillingScenario {
       if (issue.isAfter(today)) {
         issue = today;
       }
+      LocalDate previousIssue = previous;
       if (previous != null && issue.isBefore(previous)) {
         issue = previous;
       }
@@ -469,10 +470,22 @@ public final class BillingScenario {
                 new Payment(
                     "transfer", null, min(issue.plusDays(6), today), "Virement SEPA", null, false);
         case OVERDUE -> {
-          // échéance des réglages (à réception) : en retard dès le lendemain de l'émission
+          // échéance des réglages (à réception) : en retard dès le lendemain de l'émission. Si sa
+          // séance date d'hier ou d'aujourd'hui, elle est émise hier (au plus tôt à la date de la
+          // précédente) ; impossible seulement si la précédente est déjà émise aujourd'hui, car
+          // l'API refuse une émission antérieure à la dernière de la suite.
           if (!issue.isBefore(today)) {
-            throw new IllegalStateException(
-                "Facturation de " + who + " : la facture en retard serait émise aujourd'hui.");
+            LocalDate before = previousIssue;
+            LocalDate yesterday = today.minusDays(1);
+            if (before != null && !before.isBefore(today)) {
+              throw new IllegalStateException(
+                  "Facturation de "
+                      + who
+                      + " : la facture en retard ne peut précéder aujourd'hui, la précédente"
+                      + " est déjà émise aujourd'hui.");
+            }
+            issue = before == null || before.isBefore(yesterday) ? yesterday : before;
+            previous = issue;
           }
         }
         case CREDITED -> {

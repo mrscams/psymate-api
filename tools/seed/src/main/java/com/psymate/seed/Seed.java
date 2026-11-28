@@ -105,6 +105,7 @@ public final class Seed {
         pretty(summary.elapsed()));
 
     BookingSeeder.Result booking = null;
+    Set<Practitioner> billingWritten = Set.of();
     ArabicSeeder arabicSeeder = null;
     ArabicSeeder.Result arabic = null;
     if (!"demo".equals(size)) {
@@ -117,7 +118,7 @@ public final class Seed {
       arabicSeeder = new ArabicSeeder(accounts);
       arabic = arabicSeeder.seed();
       out.println(arabic.describe());
-      seedBilling(plan, runner, accounts, workers, out);
+      billingWritten = seedBilling(plan, runner, accounts, workers, out);
     }
 
     Map<String, ApiClient> toCheck = new LinkedHashMap<>();
@@ -133,7 +134,8 @@ public final class Seed {
     if (!"demo".equals(size)) {
       for (Practitioner who : owners(plan)) {
         Verifier.BillingReport billing =
-            Verifier.verifyBilling(Accounts.of(who).firstName(), runner.mainClient(who));
+            Verifier.verifyBilling(
+                Accounts.of(who).firstName(), runner.mainClient(who), billingWritten.contains(who));
         out.println(billing.describe());
         billingOk &= billing.ok();
       }
@@ -154,10 +156,15 @@ public final class Seed {
 
   // ---- facturation (M15-12)
 
-  /** Facturation de démonstration de chaque praticien du plan, par l'API (BillingSeeder). */
-  private static void seedBilling(
+  /**
+   * Facturation de démonstration de chaque praticien du plan, par l'API (BillingSeeder).
+   *
+   * @return les praticiens dont les factures ont été écrites par ce passage
+   */
+  private static Set<Practitioner> seedBilling(
       Plan plan, Runner runner, Accounts accounts, int workers, PrintStream out) {
     LocalDate today = LocalDate.now(BillingScenario.ZONE);
+    Set<Practitioner> written = new TreeSet<>();
     for (Practitioner who : owners(plan)) {
       BillingSeeder.Result result =
           BillingSeeder.seed(
@@ -167,7 +174,11 @@ public final class Seed {
               workers,
               today);
       out.println(result.describe() + ".");
+      if (result.invoicesWritten()) {
+        written.add(who);
+      }
     }
+    return written;
   }
 
   /** Transport du seed sur une session HTTP : GET, POST, PUT, PATCH, DELETE. */

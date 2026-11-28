@@ -177,8 +177,9 @@ class BillingScenarioTest {
 
   @Test
   void settingsAreCompleteWithAFictitiousLuhnValidSiret() {
-    assertTrue(BillingScenario.luhnValid("73282932000074"));
-    assertFalse(BillingScenario.luhnValid("73282932000075"));
+    // numéro factice, clé de Luhn calculée à la main
+    assertTrue(BillingScenario.luhnValid("12345678900015"));
+    assertFalse(BillingScenario.luhnValid("12345678900016"));
     for (Practitioner who : Practitioner.values()) {
       String siret = BillingScenario.siret(who);
       assertEquals(14, siret.length());
@@ -340,14 +341,14 @@ class BillingScenarioTest {
                 creditNote("F-2026-0002"),
                 creditNote("F-2026-0004")));
     List<String> modes = List.of("transfer", "cheque", "cash", "card", "other");
-    assertEquals(List.of(), Verifier.billingProblems(summary(1), invoices, totals(modes)));
+    assertEquals(List.of(), Verifier.billingProblems(summary(1), invoices, totals(modes), true));
     assertEquals(
         Map.of("draft", 1, "due", 1, "partial", 1, "paid", 1, "void", 1),
         Verifier.statusCounts(invoices));
 
     List<String> problems =
         Verifier.billingProblems(
-            summary(0), invoices.subList(0, 3), totals(List.of("cash", "cheque")));
+            summary(0), invoices.subList(0, 3), totals(List.of("cash", "cheque")), true);
     assertTrue(problems.contains("summary.collected = 0, non nul attendu"), problems.toString());
     assertTrue(problems.contains("aucune facture due"));
     assertTrue(problems.contains("aucune facture partial"));
@@ -355,5 +356,79 @@ class BillingScenarioTest {
     assertTrue(problems.contains("aucun avoir total (facture void)"));
     assertTrue(problems.contains("aucun avoir partiel"));
     assertTrue(problems.contains("aucun encaissement par card"));
+  }
+
+  @Test
+  void monthlyFiguresAreRequiredOnlyWhenTheInvoicesWereJustWritten() {
+    List<Map<?, ?>> invoices =
+        List.of(
+            invoice(null, "draft", false),
+            invoice("F-2026-0001", "paid", false),
+            invoice("F-2026-0002", "void", false),
+            invoice("F-2026-0003", "due", true),
+            invoice("F-2026-0004", "partial", false),
+            creditNote("F-2026-0002"),
+            creditNote("F-2026-0004"));
+    Map<String, Object> totals = totals(List.of("transfer", "cheque", "cash", "card", "other"));
+    // un mois plus tard : rien encaissé ce mois-ci, le reste inchangé
+    Map<String, Object> nextMonth = summary(1);
+    nextMonth.put("collected", 0L);
+    nextMonth.put("paymentCount", 0L);
+
+    List<String> written = Verifier.billingProblems(nextMonth, invoices, totals, true);
+    assertEquals(
+        List.of(
+            "summary.collected = 0, non nul attendu", "summary.paymentCount = 0, non nul attendu"),
+        written);
+    assertEquals(List.of(), Verifier.billingWarnings(nextMonth, true));
+
+    assertEquals(List.of(), Verifier.billingProblems(nextMonth, invoices, totals, false));
+    assertEquals(2, Verifier.billingWarnings(nextMonth, false).size());
+    assertEquals(List.of(), Verifier.billingWarnings(summary(1), false));
+    // les autres cases restent exigées
+    Map<String, Object> noOutstanding = summary(1);
+    noOutstanding.put("outstanding", 0L);
+    assertEquals(
+        List.of("summary.outstanding = 0, non nul attendu"),
+        Verifier.billingProblems(noOutstanding, invoices, totals, false));
+  }
+
+  /** Un patient facturé : 7 séances anciennes, puis {@code recent} séances datées d'hier. */
+  private static List<PatientSessions> lateMaterial(LocalDate today, int old, int recent) {
+    List<Session> sessions = new ArrayList<>();
+    for (int i = 0; i < recent; i++) {
+      sessions.add(new Session("r" + i, today.minusDays(1)));
+    }
+    for (int i = 0; i < old; i++) {
+      sessions.add(new Session("o" + i, today.minusDays(30 - i)));
+    }
+    return List.of(new PatientSessions("p0", sessions, List.of()));
+  }
+
+  @Test
+  void overdueInvoiceFallsBackToYesterdayWhenItsSessionIsYesterday() {
+    LocalDate today = LocalDate.of(2026, 11, 28);
+    // matière de 16 (plus la plus récente) : la facture en retard est la 8e plus ancienne
+    BillingPlan plan = BillingScenario.plan(Practitioner.CLAIRE, lateMaterial(today, 7, 10), today);
+    InvoicePlan overdue = plan.withRole(Role.OVERDUE).get(0);
+    assertEquals(today.minusDays(1), overdue.issueDate());
+    assertTrue(overdue.overdue(today));
+    assertEquals(List.of(), BillingScenario.problems(plan, today));
+  }
+
+  @Test
+  void overdueInvoiceIsImpossibleWhenThePreviousOneIsIssuedToday() {
+    LocalDate today = LocalDate.of(2026, 11, 28);
+    // toutes les séances d'aujourd'hui : chaque émission tombe aujourd'hui
+    List<Session> sessions = new ArrayList<>();
+    for (int i = 0; i < 17; i++) {
+      sessions.add(new Session("t" + i, today));
+    }
+    List<PatientSessions> patients = List.of(new PatientSessions("p0", sessions, List.of()));
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () -> BillingScenario.plan(Practitioner.CLAIRE, patients, today));
+    assertTrue(e.getMessage().contains("déjà émise aujourd'hui"), e.getMessage());
   }
 }

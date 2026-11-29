@@ -87,6 +87,13 @@ class InvoiceSendController {
         content =
             @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemDetail.class))),
     @ApiResponse(
+        responseCode = "403",
+        description =
+            "ACCOUNT_NOT_APPROVED : le dossier professionnel du compte n'est pas validé ; rien"
+                + " n'est envoyé (le PDF reste téléchargeable).",
+        content =
+            @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemDetail.class))),
+    @ApiResponse(
         responseCode = "429",
         description =
             "TOO_MANY_EMAILS : 30 envois dans l'heure ; en-tête Retry-After et retryAfterSeconds"

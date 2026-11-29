@@ -20,7 +20,7 @@ class RegistrationBrowserProofTest {
   @Test
   void theValueIssuedForAnAccountMatchesThatAccountOnly() {
     UUID account = UUID.randomUUID();
-    String value = proof.issue(account).getValue();
+    String value = proof.issue(account, null).getValue();
 
     assertThat(proof.matches(account, value)).isTrue();
     assertThat(proof.matches(UUID.randomUUID(), value)).isFalse();
@@ -29,7 +29,7 @@ class RegistrationBrowserProofTest {
   @Test
   void absentEmptyOrAlteredValuesNeverMatch() {
     UUID account = UUID.randomUUID();
-    String value = proof.issue(account).getValue();
+    String value = proof.issue(account, null).getValue();
 
     assertThat(proof.matches(account, null)).isFalse();
     assertThat(proof.matches(account, "")).isFalse();
@@ -41,7 +41,7 @@ class RegistrationBrowserProofTest {
   @Test
   void aValueSignedUnderAnotherKeyDoesNotMatch() {
     UUID account = UUID.randomUUID();
-    String foreign = new RegistrationBrowserProof(OTHER_KEY).issue(account).getValue();
+    String foreign = new RegistrationBrowserProof(OTHER_KEY).issue(account, null).getValue();
 
     assertThat(proof.matches(account, foreign)).isFalse();
   }
@@ -49,17 +49,62 @@ class RegistrationBrowserProofTest {
   @Test
   void theValueIsStableAndSaysNothingOfTheAccount() {
     UUID account = UUID.randomUUID();
-    String value = proof.issue(account).getValue();
+    String value = proof.issue(account, null).getValue();
 
     // Rien n'est stocké : un renvoi du lien ne change pas la valeur attendue.
-    assertThat(proof.issue(account).getValue()).isEqualTo(value);
+    assertThat(proof.issue(account, null).getValue()).isEqualTo(value);
     // HMAC-SHA-256 en base64url sans remplissage : 43 caractères, sans l'identifiant.
     assertThat(value).hasSize(43).matches("[A-Za-z0-9_-]+").doesNotContain(account.toString());
   }
 
   @Test
+  void aSecondRegistrationKeepsTheEarlierValueBehindTheNewOne() {
+    UUID created = UUID.randomUUID();
+    UUID decoy = UUID.randomUUID();
+    String first = proof.issue(created, null).getValue();
+
+    // Le formulaire soumis une seconde fois : la valeur leurre ne remplace pas la première.
+    String second = proof.issue(decoy, first).getValue();
+
+    assertThat(second).isEqualTo(proof.valueFor(decoy) + "." + first);
+    assertThat(proof.matches(created, second)).isTrue();
+    assertThat(proof.matches(decoy, second)).isTrue();
+    assertThat(proof.matches(UUID.randomUUID(), second)).isFalse();
+  }
+
+  @Test
+  void theCookieNeverHoldsMoreThanThreeValues() {
+    UUID oldest = UUID.randomUUID();
+    String value = proof.issue(oldest, null).getValue();
+    for (int i = 0; i < RegistrationBrowserProof.MAX_VALUES; i++) {
+      value = proof.issue(UUID.randomUUID(), value).getValue();
+    }
+
+    assertThat(value.split("\\.")).hasSize(RegistrationBrowserProof.MAX_VALUES);
+    assertThat(value).hasSize(3 * 43 + 2);
+    // La plus ancienne est sortie : ce compte se connecte lui-même après avoir confirmé.
+    assertThat(proof.matches(oldest, value)).isFalse();
+  }
+
+  @Test
+  void onlyWellFormedEarlierValuesAreCarriedOver() {
+    UUID account = UUID.randomUUID();
+    String fresh = proof.valueFor(account);
+    String wellFormed = proof.valueFor(UUID.randomUUID());
+
+    assertThat(proof.issue(account, "n'importe quoi; Path=/").getValue()).isEqualTo(fresh);
+    assertThat(proof.issue(account, "..").getValue()).isEqualTo(fresh);
+    assertThat(proof.issue(account, "court." + wellFormed + ".é").getValue())
+        .isEqualTo(fresh + "." + wellFormed);
+    // Un cookie plus long que trois valeurs est ignoré en entier, à l'émission comme à la lecture.
+    String tooLong = String.join(".", wellFormed, wellFormed, wellFormed, fresh);
+    assertThat(proof.issue(account, tooLong).getValue()).isEqualTo(fresh);
+    assertThat(proof.matches(account, tooLong)).isFalse();
+  }
+
+  @Test
   void theCookieIsHttpOnlySecureLaxAndLimitedToTheAuthRoutes() {
-    ResponseCookie cookie = proof.issue(UUID.randomUUID());
+    ResponseCookie cookie = proof.issue(UUID.randomUUID(), null);
 
     assertThat(cookie.getName()).isEqualTo(RegistrationBrowserProof.COOKIE);
     assertThat(cookie.isHttpOnly()).isTrue();

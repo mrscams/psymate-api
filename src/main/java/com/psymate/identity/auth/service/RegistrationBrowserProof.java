@@ -4,8 +4,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +26,11 @@ import org.springframework.stereotype.Component;
  * <p>Rien n'est stocké : la valeur se recalcule à la confirmation, et un renvoi du lien ne
  * l'invalide pas. Une inscription qui ne crée aucun compte (adresse déjà connue) reçoit un cookie
  * de même forme, calculé sur un identifiant aléatoire, pour que la réponse reste identique.
+ *
+ * <p>Le cookie garde les valeurs des inscriptions précédentes du même navigateur ({@link
+ * #MAX_VALUES} au plus, séparées par un point, la plus récente en tête) : soumettre deux fois le
+ * formulaire ne remplace pas la valeur du compte créé par une valeur leurre. Les valeurs reprises
+ * sont filtrées sur leur forme exacte, dans les deux cas de la même façon.
  */
 @Component
 public class RegistrationBrowserProof {
@@ -33,9 +41,19 @@ public class RegistrationBrowserProof {
   /** Durée du cookie : au-delà, le praticien se connecte lui-même après avoir confirmé. */
   static final Duration MAX_AGE = Duration.ofDays(7);
 
+  /** Nombre de valeurs gardées dans le cookie : la nouvelle et les deux précédentes. */
+  static final int MAX_VALUES = 3;
+
   private static final String PATH = "/api/auth";
   private static final String KEY_LABEL = "psymate-registration-browser";
   private static final String PREFIX = "registration-browser|";
+  private static final char SEPARATOR = '.';
+
+  /** HMAC-SHA-256 en base64url sans remplissage : 43 caractères. */
+  private static final int VALUE_LENGTH = 43;
+
+  private static final Pattern VALUE = Pattern.compile("[A-Za-z0-9_-]{" + VALUE_LENGTH + "}");
+  private static final int MAX_LENGTH = MAX_VALUES * (VALUE_LENGTH + 1) - 1;
 
   private final SecretKeySpec macKey;
 
@@ -54,9 +72,23 @@ public class RegistrationBrowserProof {
         new SecretKeySpec(hmac(new SecretKeySpec(raw, "HmacSHA256"), KEY_LABEL), "HmacSHA256");
   }
 
-  /** Cookie à poser dans la réponse de l'inscription pour ce compte (ou cet identifiant leurre). */
-  public ResponseCookie issue(UUID practitionerId) {
-    return cookie(valueFor(practitionerId), MAX_AGE);
+  /**
+   * Cookie à poser dans la réponse de l'inscription pour ce compte (ou cet identifiant leurre).
+   *
+   * @param presented valeur du cookie déjà porté par la requête, ou {@code null} ; ses valeurs bien
+   *     formées sont gardées derrière la nouvelle
+   */
+  public ResponseCookie issue(UUID practitionerId, String presented) {
+    StringBuilder value = new StringBuilder(valueFor(practitionerId));
+    int kept = 1;
+    for (String earlier : values(presented)) {
+      if (kept == MAX_VALUES) {
+        break;
+      }
+      value.append(SEPARATOR).append(earlier);
+      kept++;
+    }
+    return cookie(value.toString(), MAX_AGE);
   }
 
   /** Cookie d'effacement, posé une fois le lien de confirmation suivi. */
@@ -64,20 +96,44 @@ public class RegistrationBrowserProof {
     return cookie("", Duration.ZERO);
   }
 
-  /** Vrai si la valeur présentée est celle émise pour ce compte ; comparaison en temps constant. */
+  /**
+   * Vrai si l'une des valeurs présentées est celle émise pour ce compte ; chaque comparaison est en
+   * temps constant.
+   */
   public boolean matches(UUID practitionerId, String presented) {
-    if (presented == null || presented.isEmpty()) {
-      return false;
+    byte[] expected = valueFor(practitionerId).getBytes(StandardCharsets.US_ASCII);
+    boolean found = false;
+    for (String candidate : values(presented)) {
+      found |= MessageDigest.isEqual(expected, candidate.getBytes(StandardCharsets.US_ASCII));
     }
-    return MessageDigest.isEqual(
-        valueFor(practitionerId).getBytes(StandardCharsets.US_ASCII),
-        presented.getBytes(StandardCharsets.UTF_8));
+    return found;
   }
 
   String valueFor(UUID practitionerId) {
     return Base64.getUrlEncoder()
         .withoutPadding()
         .encodeToString(hmac(macKey, PREFIX + practitionerId));
+  }
+
+  /** Valeurs bien formées d'un cookie présenté ; rien si le cookie est absent ou trop long. */
+  private static List<String> values(String presented) {
+    if (presented == null || presented.length() > MAX_LENGTH) {
+      return List.of();
+    }
+    List<String> values = new ArrayList<>(MAX_VALUES);
+    int start = 0;
+    while (start <= presented.length()) {
+      int end = presented.indexOf(SEPARATOR, start);
+      if (end < 0) {
+        end = presented.length();
+      }
+      String part = presented.substring(start, end);
+      if (VALUE.matcher(part).matches()) {
+        values.add(part);
+      }
+      start = end + 1;
+    }
+    return values;
   }
 
   private static ResponseCookie cookie(String value, Duration maxAge) {

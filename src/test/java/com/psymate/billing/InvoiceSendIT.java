@@ -19,6 +19,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
@@ -238,6 +239,64 @@ class InvoiceSendIT {
     assertThat(mails.awaitMessage(bobTo)).isNotNull();
   }
 
+  /**
+   * Audit de novembre 2026, M-6 : le plafond se relit dans l'historique des envois. Trente envois
+   * inscrits dans l'heure bloquent le suivant même si le compteur en mémoire est vide (API
+   * redémarrée, autre instance) ; un envoi sorti de la fenêtre ne compte plus.
+   */
+  @Test
+  void theHourlyCapIsReadFromTheHistoryOfSends() throws Exception {
+    UUID invoice = issued(alice, 6000);
+    String to = "historique-" + tag + "@example.test";
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    for (int i = 0; i < 29; i++) {
+      sentEvent(invoice, now.minusMinutes(10 + i));
+    }
+    sentEvent(invoice, now.minusMinutes(61));
+
+    // 29 envois dans l'heure, un 30e plus ancien : il reste une place.
+    send(alice, invoice, to, "Envoi 30", "Texte", "invoice").andExpect(status().isAccepted());
+
+    MvcResult blocked =
+        send(alice, invoice, to, "Envoi 31", "Texte", "invoice")
+            .andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.code").value("TOO_MANY_EMAILS"))
+            .andReturn();
+    // Le plus ancien des trente sort de la fenêtre dans un peu plus de 20 minutes.
+    assertThat(Long.parseLong(blocked.getResponse().getHeader("Retry-After")))
+        .isBetween(20 * 60L, 23 * 60L);
+    assertThat(mails.count(to, "Envoi 31")).isZero();
+  }
+
+  // ---- compte non validé
+
+  /**
+   * Audit de novembre 2026, M-6 : un compte inscrit mais non validé par l'administration n'envoie
+   * rien depuis l'adresse du produit ; il garde ses factures et leurs PDF.
+   */
+  @Test
+  void anAccountThatIsNotApprovedCannotSendAnything() throws Exception {
+    UUID invoice = issued(alice, 6000);
+    String to = "non-valide-" + tag + "@example.test";
+    for (String status :
+        List.of("email_pending", "docs_pending", "under_review", "needs_more", "rejected")) {
+      verificationStatus(alice, status);
+
+      send(alice, invoice, to, "Facture {numéro}", BODY, "invoice")
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.code").value("ACCOUNT_NOT_APPROVED"));
+    }
+
+    assertThat(mails.count(to)).isZero();
+    assertThat(sentEvents(invoice)).isZero();
+    // La facture et son PDF restent accessibles.
+    get(alice, invoice).andExpect(status().isOk());
+
+    verificationStatus(alice, "approved");
+    send(alice, invoice, to, "Facture {numéro}", BODY, "invoice").andExpect(status().isAccepted());
+    assertThat(mails.awaitMessage(to)).isNotNull();
+  }
+
   // ---- codes
 
   @Test
@@ -334,14 +393,19 @@ class InvoiceSendIT {
     String email = id + "@example.test";
     jdbc.update(
         "insert into practitioner (id, tenant_id, email, email_normalized, password_hash,"
-            + " first_name, last_name, display_name, profession)"
-            + " values (?, ?, ?, ?, 'x', 'Test', 'Facturation', ?, 'psychologist')",
+            + " first_name, last_name, display_name, profession, verification_status)"
+            + " values (?, ?, ?, ?, 'x', 'Test', 'Facturation', ?, 'psychologist', 'approved')",
         id,
         tenant,
         email,
         email,
         "Dr " + name);
     return id;
+  }
+
+  private void verificationStatus(UUID practitioner, String status) {
+    jdbc.update(
+        "update practitioner set verification_status = ? where id = ?", status, practitioner);
   }
 
   private UUID patient(UUID owner) {
@@ -371,6 +435,16 @@ class InvoiceSendIT {
         UUID.randomUUID(),
         tenant,
         owner);
+  }
+
+  /** Un envoi déjà inscrit dans l'historique, à l'instant donné. */
+  private void sentEvent(UUID invoice, OffsetDateTime at) {
+    jdbc.update(
+        "insert into invoice_event (id, invoice_id, kind, at, detail)"
+            + " values (?, ?, 'sent', ?, '{}'::jsonb)",
+        UUID.randomUUID(),
+        invoice,
+        at);
   }
 
   private int sentEvents(UUID invoice) {

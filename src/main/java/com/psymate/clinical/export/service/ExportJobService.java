@@ -3,6 +3,8 @@ package com.psymate.clinical.export.service;
 import com.psymate.clinical.export.repository.ExportJobRepository;
 import com.psymate.clinical.export.repository.ExportJobRepository.ExportJobView;
 import com.psymate.identity.api.EncryptedStorageFacade;
+import com.psymate.identity.api.PractitionerFacade;
+import com.psymate.identity.api.PractitionerFacade.PractitionerView;
 import com.psymate.shared.problem.ProblemException;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
@@ -14,6 +16,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -35,12 +38,25 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Les URL sont signées par HMAC avec la clé des URL signées des justificatifs : le jeton de
  * suivi lie le job et son praticien, l'URL du fichier lie en plus l'échéance. Comparaison en temps
  * constant.
+ *
+ * <p>Qui peut suivre et télécharger (audit de novembre 2026, M-7, G Q108) : un compte qui peut se
+ * connecter passe par sa session, pour le suivi comme pour le fichier ; le jeton de suivi et le
+ * lien signé seuls ne valent que pour un compte refusé ou suspendu, qui n'a pas de session. Le lien
+ * du fichier ne vaut qu'une heure ({@link #LINK_TTL}) et chaque lecture du statut en donne un
+ * nouveau ; le fichier, lui, reste conservé {@link #RETENTION}. Se déconnecter, changer de mot de
+ * passe ou révoquer ses sessions coupe donc l'accès à un export déjà demandé.
  */
 @Service
 public class ExportJobService {
 
   /** Durée de vie du fichier après la fin du travail. */
   public static final Duration RETENTION = Duration.ofDays(7);
+
+  /** Durée de vie d'un lien de téléchargement ; le statut en redonne un à chaque lecture. */
+  public static final Duration LINK_TTL = Duration.ofHours(1);
+
+  /** Statuts d'un compte sans session possible : seuls ceux-là suivent par jeton (fiche 27). */
+  private static final Set<String> SESSIONLESS_STATUSES = Set.of("rejected", "suspended");
 
   /** Un job queued ou running plus vieux que cela est considéré interrompu (arrêt du serveur). */
   public static final Duration STALE_AFTER = Duration.ofHours(1);
@@ -69,6 +85,7 @@ public class ExportJobService {
   private final ExportJobRepository jobs;
   private final ExportJobRunner runner;
   private final EncryptedStorageFacade storage;
+  private final PractitionerFacade practitioners;
   private final TransactionTemplate tx;
   private final Clock clock;
   private final ThreadPoolExecutor pool =
@@ -88,11 +105,13 @@ public class ExportJobService {
       ExportJobRepository jobs,
       ExportJobRunner runner,
       EncryptedStorageFacade storage,
+      PractitionerFacade practitioners,
       TransactionTemplate tx,
       Clock clock) {
     this.jobs = jobs;
     this.runner = runner;
     this.storage = storage;
+    this.practitioners = practitioners;
     this.tx = tx;
     this.clock = clock;
   }
@@ -107,9 +126,11 @@ public class ExportJobService {
   /**
    * Crée le job et le soumet après validation de la transaction.
    *
+   * @param withToken vrai pour un compte identifié par ses identifiants, sans session : son URL de
+   *     suivi porte le jeton ; un compte connecté suit par sa session, sans jeton
    * @throws ProblemException 409 EXPORT_IN_PROGRESS si un job est déjà queued ou running
    */
-  public Requested request(UUID practitionerId, ExportTexts texts) {
+  public Requested request(UUID practitionerId, boolean withToken, ExportTexts texts) {
     UUID id = UUID.randomUUID();
     Instant now = clock.instant();
     tx.executeWithoutResult(
@@ -131,13 +152,14 @@ public class ExportJobService {
       LOG.error("account export queue full, job {} not started", id);
       jobs.markFailed(id, "export queue full", clock.instant());
     }
-    return new Requested(id, statusUrl(id, practitionerId));
+    return new Requested(id, withToken ? statusUrl(id, practitionerId) : "/api/me/export/" + id);
   }
 
   // ---- suivi
 
   /**
-   * Statut du job pour son praticien (principal) ou pour le porteur de son jeton.
+   * Statut du job pour son praticien (principal) ou, si le compte est refusé ou suspendu, pour le
+   * porteur de son jeton.
    *
    * @throws ProblemException 404 EXPORT_NOT_FOUND si le job n'existe pas, est à un autre praticien,
    *     ou si le jeton ne correspond pas : l'existence d'un job n'est jamais révélée.
@@ -145,7 +167,7 @@ public class ExportJobService {
   public JobStatus status(UUID jobId, Optional<UUID> principalId, String token, ExportTexts texts) {
     ExportJobView job = jobs.find(jobId).orElseThrow(() -> notFound(texts));
     boolean owner = principalId.filter(job.practitionerId()::equals).isPresent();
-    if (!owner && !validToken(job, token)) {
+    if (!owner && !(validToken(job, token) && sessionless(job.practitionerId()))) {
       throw notFound(texts);
     }
     Instant now = clock.instant();
@@ -154,9 +176,15 @@ public class ExportJobService {
             && job.purgedAt() == null
             && job.expiresAt() != null
             && !now.isAfter(job.expiresAt());
+    // Lien court, redonné à chaque lecture du statut ; jamais au-delà de l'échéance du fichier.
+    Instant linkExpiry = now.plus(LINK_TTL);
     String url =
         downloadable
-            ? fileUrl(job.id(), job.practitionerId(), job.expiresAt().getEpochSecond())
+            ? fileUrl(
+                job.id(),
+                job.practitionerId(),
+                (linkExpiry.isAfter(job.expiresAt()) ? job.expiresAt() : linkExpiry)
+                    .getEpochSecond())
             : null;
     String error = "failed".equals(job.status()) ? texts.get("error.failed.detail") : null;
     return new JobStatus(
@@ -166,18 +194,22 @@ public class ExportJobService {
   // ---- téléchargement
 
   /**
-   * Zip déchiffré d'un job terminé.
+   * Zip déchiffré d'un job terminé. Le lien signé est toujours exigé ; un compte qui peut se
+   * connecter doit en plus présenter sa session.
    *
-   * @throws ProblemException 403 SIGNED_URL_INVALID (signature ou échéance falsifiée, job inconnu),
-   *     410 EXPORT_EXPIRED (échéance passée ou fichier purgé)
+   * @param principalId praticien connecté, s'il y en a un
+   * @throws ProblemException 403 SIGNED_URL_INVALID (signature ou échéance falsifiée, job inconnu,
+   *     lien de plus d'une heure, ou session du propriétaire absente pour un compte qui peut se
+   *     connecter), 410 EXPORT_EXPIRED (échéance du fichier passée ou fichier purgé)
    */
-  public ZipFile file(UUID jobId, String exp, String sig, ExportTexts texts) {
+  public ZipFile file(
+      UUID jobId, String exp, String sig, Optional<UUID> principalId, ExportTexts texts) {
     ExportJobView job = jobs.find(jobId).orElseThrow(() -> signedUrlInvalid(texts));
     long expEpoch = parseEpoch(exp, texts);
     if (sig == null
         || !constantTimeEquals(fileSignature(job.id(), job.practitionerId(), expEpoch), sig)
         || job.expiresAt() == null
-        || job.expiresAt().getEpochSecond() != expEpoch
+        || job.expiresAt().getEpochSecond() < expEpoch
         || !"done".equals(job.status())) {
       throw signedUrlInvalid(texts);
     }
@@ -191,6 +223,14 @@ public class ExportJobService {
           "EXPORT_EXPIRED",
           texts.get("error.expired.title"),
           texts.get("error.expired.detail"));
+    }
+    // Lien périmé alors que le fichier existe encore : le statut en donne un nouveau.
+    if (now.getEpochSecond() > expEpoch) {
+      throw signedUrlInvalid(texts);
+    }
+    boolean owner = principalId.filter(job.practitionerId()::equals).isPresent();
+    if (!owner && !sessionless(job.practitionerId())) {
+      throw signedUrlInvalid(texts);
     }
     String name =
         "export-psymate-"
@@ -247,6 +287,15 @@ public class ExportJobService {
         + expEpoch
         + "&sig="
         + fileSignature(jobId, practitionerId, expEpoch);
+  }
+
+  /** Vrai si le compte est refusé ou suspendu : il ne peut pas ouvrir de session. */
+  private boolean sessionless(UUID practitionerId) {
+    return practitioners
+        .find(practitionerId)
+        .map(PractitionerView::verificationStatus)
+        .filter(SESSIONLESS_STATUSES::contains)
+        .isPresent();
   }
 
   private boolean validToken(ExportJobView job, String token) {

@@ -9,10 +9,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 
 /**
- * Verrouillage après 5 échecs sur une clé (e-mail normalisé + IP) pendant 15 minutes (F33).
- * Compteur en mémoire avec expiration : limite connue, il est propre à chaque instance (V1 mono
- * instance). Il couvre aussi les e-mails inconnus, ce qui évite de révéler l'existence d'un compte.
- * Les colonnes failed_logins / locked_until du praticien reflètent l'état pour l'audit.
+ * Verrouillage après 5 échecs sur une clé pendant 15 minutes (F33) : la source d'une connexion
+ * (e-mail normalisé et adresse du client, IPv6 en /64), ou le compte pour les codes 2FA. Compteur
+ * en mémoire avec expiration : limite connue, il est propre à chaque instance (V1 mono instance).
+ * Il couvre aussi les e-mails inconnus, ce qui évite de révéler l'existence d'un compte. Sur le
+ * praticien, failed_logins reflète les échecs pour l'audit ; locked_until n'est écrit que par le
+ * verrou des codes 2FA (audit de novembre 2026, M-4).
  */
 @Component
 public class LoginAttemptLimiter {

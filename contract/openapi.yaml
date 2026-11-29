@@ -3291,7 +3291,7 @@ components:
           format: uuid
           type: string
         statusUrl:
-          description: URL relative de suivi (GET), qui porte un jeton token valable sans session. À interroger jusqu'à ce que status vaille done ou failed.
+          description: URL relative de suivi (GET). Pour un compte refusé ou suspendu, identifié par ses identifiants, elle porte un jeton token valable sans session ; pour un compte connecté elle n'en porte pas, le suivi passe par la session. À interroger jusqu'à ce que status vaille done ou failed.
           example: /api/me/export/3f8e2b1a-6c4d-4e57-9a0b-1d2c3e4f5a6b?token=Zm9v
           type: string
       type: object
@@ -3299,13 +3299,13 @@ components:
       description: Statut d'un export de compte.
       properties:
         downloadUrl:
-          description: URL relative signée du fichier zip (GET /api/me/export/{jobId}/file avec exp et sig). Renseignée seulement quand le job est terminé et le lien non expiré, null sinon.
+          description: 'URL relative signée du fichier zip (GET /api/me/export/{jobId}/file avec exp et sig), valable une heure : relire le statut pour en obtenir une nouvelle. Renseignée seulement quand le job est terminé et le fichier encore conservé, null sinon.'
           type: string
         error:
           description: Message d'erreur, renseigné seulement quand status vaut failed.
           type: string
         expiresAt:
-          description: Échéance du lien de téléchargement, 7 jours après la fin. Null tant que le job n'est pas terminé.
+          description: 'Échéance du fichier, 7 jours après la fin : au-delà il n''est plus téléchargeable. Null tant que le job n''est pas terminé.'
           example: 2026-10-27T19:06:00Z
           format: date-time
           type: string
@@ -3324,7 +3324,7 @@ components:
           format: date-time
           type: string
         status:
-          description: 'État du job : queued = en attente ; running = en cours de génération ; done = terminé, fichier téléchargeable tant que le lien n''a pas expiré ; failed = échec (voir error).'
+          description: 'État du job : queued = en attente ; running = en cours de génération ; done = terminé, fichier téléchargeable jusqu''à expiresAt ; failed = échec (voir error).'
           enum:
           - queued
           - running
@@ -7427,7 +7427,7 @@ info:
 
     **Version du contrat** : `info.version` est incrémentée à chaque changement du contrat et un tag `contract-vX.Y.Z` est posé. Les tags regroupent les opérations par contrôleur, dans l'ordre d'usage : identité, dossier clinique, exploration, annuaire, administration.
   title: PsyMate API
-  version: 0.17.1
+  version: 0.17.2
 openapi: 3.1.0
 paths:
   /api/admin/appeals:
@@ -9347,6 +9347,16 @@ paths:
             Retry-After:
               description: Secondes avant nouvel essai
               style: simple
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : plus de 10 demandes par heure depuis la même adresse IP.'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai
+              style: simple
       summary: Change l'e-mail de connexion (session) ou corrige celui d'un compte non confirmé
       tags:
       - Authentification
@@ -9379,6 +9389,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
           description: 'VALIDATION_FAILED avec errors[] : INVALID_FIELD (token absent, vide ou de plus de 200 caractères).'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : plus de 30 appels par heure aux routes de lien e-mail depuis la même adresse IP.'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai
+              style: simple
       summary: 'Confirme un lien reçu par e-mail : adresse du compte ou changement d''adresse'
       tags:
       - Authentification
@@ -9459,6 +9479,16 @@ paths:
             Retry-After:
               description: Secondes avant nouvel essai
               style: simple
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : plus de 30 tentatives de connexion en 5 minutes depuis la même adresse IP.'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai
+              style: simple
       summary: Connexion par e-mail et mot de passe (code 2FA si activée)
       tags:
       - Authentification
@@ -9529,6 +9559,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
           description: 'PASSWORD_POLICY avec errors[] sur le champ password et les codes PASSWORD_TOO_SHORT, PASSWORD_CASE, PASSWORD_COMPROMISED, PASSWORD_CONTAINS_PERSONAL_DATA ; VALIDATION_FAILED avec errors[] : INVALID_FIELD (token ou password absent ou trop long).'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : plus de 10 essais par heure depuis la même adresse IP.'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai
+              style: simple
       summary: Définit un nouveau mot de passe à partir du lien reçu par e-mail
       tags:
       - Authentification
@@ -9551,6 +9591,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
           description: 'VALIDATION_FAILED avec errors[] : INVALID_FIELD (email absent, mal formé ou de plus de 254 caractères).'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : plus de 10 demandes par heure depuis la même adresse IP, ou plus de 3 par heure pour la même adresse e-mail (que le compte existe ou non) ; le lien déjà envoyé reste valable.'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai
+              style: simple
       summary: Demande un lien de réinitialisation du mot de passe (202 dans tous les cas)
       tags:
       - Authentification
@@ -9605,6 +9655,16 @@ paths:
             Retry-After:
               description: Secondes avant nouvel essai
               style: simple
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : plus de 10 demandes par heure depuis la même adresse IP.'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai
+              style: simple
       summary: 'Change le mot de passe (public : e-mail + mot de passe actuel)'
       tags:
       - Authentification
@@ -9635,7 +9695,7 @@ paths:
           description: 'Inscription enregistrée (ou adresse déjà connue : réponse identique), e-mail envoyé.'
           headers:
             Set-Cookie:
-              description: 'Cookie PSYMATE_REGISTRATION (HttpOnly, Secure, SameSite=Lax, Path=/api/auth, 7 jours) : marque le navigateur de l''inscription, relu par POST /api/auth/email/confirm. Posé aussi quand l''adresse est déjà connue, avec une valeur sans effet.'
+              description: 'Cookie PSYMATE_REGISTRATION (HttpOnly, Secure, SameSite=Lax, Path=/api/auth, 7 jours) : marque le navigateur de l''inscription, relu par POST /api/auth/email/confirm. Posé aussi quand l''adresse est déjà connue, avec une valeur sans effet. Les valeurs déjà portées par le navigateur sont gardées (trois au plus).'
               style: simple
         '422':
           content:
@@ -9643,6 +9703,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
           description: 'VALIDATION_FAILED avec errors[] {field, code, message} ; codes de champ : INVALID_FIELD (champ du corps absent, trop long, e-mail mal formé, profession hors liste, consents.terms ou consents.privacy différent de true), PHONE_INVALID (phone), ADDRESS_REQUIRED (address, sauf remoteOnly), REQUIRED (address.street, address.city), POSTAL_CODE_INVALID (address.postalCode) ; PASSWORD_POLICY avec errors[] sur le champ password et les codes PASSWORD_TOO_SHORT, PASSWORD_CASE, PASSWORD_COMPROMISED, PASSWORD_CONTAINS_PERSONAL_DATA.'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : plus de 10 inscriptions par heure depuis la même adresse IP.'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai
+              style: simple
       summary: Inscription d'un praticien (ouverte, sans code d'invitation)
       tags:
       - Authentification
@@ -9736,12 +9806,26 @@ paths:
               schema:
                 $ref: '#/components/schemas/RegisterResponse'
           description: 'Inscription enregistrée (ou adresse déjà connue : réponse identique), e-mail envoyé.'
+          headers:
+            Set-Cookie:
+              description: Cookie PSYMATE_REGISTRATION, comme pour POST /api/auth/register.
+              style: simple
         '422':
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
           description: 'VALIDATION_FAILED avec errors[] {field, code, message} ; codes de champ : INVALID_FIELD (champ du corps absent, trop long, e-mail mal formé, profession hors liste, consents.terms ou consents.privacy différent de true), PHONE_INVALID (phone), ADDRESS_REQUIRED (address, sauf remoteOnly), REQUIRED (address.street, address.city), POSTAL_CODE_INVALID (address.postalCode) ; PASSWORD_POLICY avec errors[] sur le champ password et les codes PASSWORD_TOO_SHORT, PASSWORD_CASE, PASSWORD_COMPROMISED, PASSWORD_CONTAINS_PERSONAL_DATA.'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : plus de 10 inscriptions par heure depuis la même adresse IP.'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai
+              style: simple
       summary: Alias déprécié de l'inscription d'un praticien
       tags:
       - Authentification
@@ -11454,7 +11538,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'ACCOUNT_NOT_APPROVED : le dossier professionnel du compte n''est pas validé ; rien n''est envoyé (le PDF reste téléchargeable). EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
         '404':
           content:
             application/problem+json:
@@ -11903,6 +11987,16 @@ paths:
           headers:
             Retry-After:
               description: Secondes à attendre avant un nouvel essai (15 minutes au plus).
+              style: simple
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : plus de 10 dépôts par heure depuis la même adresse IP.'
+          headers:
+            Retry-After:
+              description: Secondes avant nouvel essai
               style: simple
       summary: Dépose le recours d'un compte refusé ou suspendu
       tags:
@@ -12590,7 +12684,7 @@ paths:
       - Émotions personnelles
   /api/me/export:
     post:
-      description: 'Public pour la chaîne de sécurité, contrôle fait par la route : compte approuvé connecté (session praticien, corps ignoré), ou compte refusé ou suspendu sans session, qui fournit {email, password, otp?} dans le corps. Un seul export en cours par compte. Réponse 202 asynchrone : jobId et statusUrl à interroger (GET /api/me/export/{jobId}), ou otpRequired sans création de job si la double authentification est active et que otp manque. Le zip (patients.md, puis un .md et un .pdf par patient) est conservé chiffré et téléchargeable 7 jours. Ses documents sont en français quelle que soit la langue demandée : quand Accept-Language demande l''arabe (ar), ils sont rendus en français (G Q102) ; le passage à l''arabe est proposé pour un second temps. Verrouillage de 15 minutes après 5 échecs d''authentification (423 Retry-After).'
+      description: 'Public pour la chaîne de sécurité, contrôle fait par la route : compte approuvé connecté (session praticien, corps ignoré), ou compte refusé ou suspendu sans session, qui fournit {email, password, otp?} dans le corps. Un seul export en cours par compte. Réponse 202 asynchrone : jobId et statusUrl à interroger (GET /api/me/export/{jobId}), ou otpRequired sans création de job si la double authentification est active et que otp manque. Le statusUrl ne porte un jeton que pour un compte identifié par ses identifiants ; un compte connecté suit et télécharge avec sa session. Le zip (patients.md, puis un .md et un .pdf par patient) est conservé chiffré 7 jours. Ses documents sont en français quelle que soit la langue demandée : quand Accept-Language demande l''arabe (ar), ils sont rendus en français (G Q102) ; le passage à l''arabe est proposé pour un second temps. Verrouillage de 15 minutes après 5 échecs d''authentification (423 Retry-After).'
       operationId: requestAccountExport
       requestBody:
         content:
@@ -12642,12 +12736,24 @@ paths:
               schema:
                 type: integer
               style: simple
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+          description: 'RATE_LIMITED : plus de 10 demandes par heure depuis la même adresse IP.'
+          headers:
+            Retry-After:
+              description: Secondes avant un nouvel essai.
+              schema:
+                type: integer
+              style: simple
       summary: Lance l'export asynchrone de tous les patients du compte
       tags:
       - Export de compte
   /api/me/export/{jobId}:
     get:
-      description: 'Public pour la chaîne de sécurité : praticien connecté propriétaire du job, ou porteur du paramètre token du statusUrl (compte suspendu sans session). À interroger jusqu''à ce que status vaille done ou failed. downloadUrl n''est renseigné que si le job est terminé et le lien non expiré (7 jours). Un job inconnu, d''un autre praticien ou un jeton faux donnent le même 404, pour ne rien révéler.'
+      description: 'Public pour la chaîne de sécurité : praticien connecté propriétaire du job, ou porteur du paramètre token du statusUrl si le compte est refusé ou suspendu (sans session) ; pour un compte qui peut se connecter, le jeton seul ne suffit pas. À interroger jusqu''à ce que status vaille done ou failed. downloadUrl n''est renseigné que si le job est terminé et le fichier encore conservé (7 jours) ; le lien lui-même ne vaut qu''une heure, chaque lecture du statut en donne un nouveau. Un job inconnu, d''un autre praticien ou un jeton faux donnent le même 404, pour ne rien révéler.'
       operationId: getAccountExport
       parameters:
       - description: Identifiant du job d'export.
@@ -12683,7 +12789,7 @@ paths:
       - Export de compte
   /api/me/export/{jobId}/file:
     get:
-      description: 'Public pour la chaîne de sécurité : l''autorisation est la signature (paramètres exp et sig) de la downloadUrl renvoyée par GET /api/me/export/{jobId}, valable 7 jours. Renvoie le zip déchiffré en pièce jointe (Content-Disposition attachment, nom export-psymate-AAAAMMJJ.zip). Passé l''échéance ou une fois le fichier purgé : 410.'
+      description: 'Public pour la chaîne de sécurité : l''autorisation est la signature (paramètres exp et sig) de la downloadUrl renvoyée par GET /api/me/export/{jobId}, valable une heure, et, pour un compte qui peut se connecter, la session de son propriétaire en plus (un compte refusé ou suspendu n''a que le lien). Renvoie le zip déchiffré en pièce jointe (Content-Disposition attachment, nom export-psymate-AAAAMMJJ.zip). Passé l''échéance ou une fois le fichier purgé : 410.'
       operationId: downloadAccountExport
       parameters:
       - description: Identifiant du job d'export.
@@ -12727,13 +12833,13 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'SIGNED_URL_INVALID : signature ou échéance absente, falsifiée ou illisible, job inconnu ou non terminé.'
+          description: 'SIGNED_URL_INVALID : signature ou échéance absente, falsifiée ou illisible, job inconnu ou non terminé, lien de plus d''une heure (relire le statut pour en obtenir un nouveau), ou session du propriétaire absente pour un compte qui peut se connecter.'
         '410':
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EXPORT_EXPIRED : échéance passée ou fichier purgé.'
+          description: 'EXPORT_EXPIRED : échéance du fichier passée (7 jours) ou fichier purgé.'
       summary: Télécharge le zip d'un export de compte par son URL signée
       tags:
       - Export de compte

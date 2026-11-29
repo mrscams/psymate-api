@@ -16,6 +16,7 @@ import com.psymate.identity.auth.model.PasswordPolicyException;
 import com.psymate.identity.auth.model.PasswordUnchangedException;
 import com.psymate.identity.auth.model.PhoneNumbers;
 import com.psymate.identity.auth.model.PractitionerRow;
+import com.psymate.identity.auth.model.TooManyRequestsException;
 import com.psymate.identity.auth.repository.PractitionerRepository;
 import com.psymate.identity.auth.repository.PractitionerRepository.Contact;
 import com.psymate.identity.model.AuthToken;
@@ -23,7 +24,9 @@ import com.psymate.identity.repository.AuthTokenJpaRepository;
 import com.psymate.identity.repository.AuthTokenNativeQueries.ConsumedToken;
 import com.psymate.identity.repository.UniqueViolations;
 import com.psymate.shared.i18n.ServedLanguage;
+import com.psymate.shared.ratelimit.RateLimiter;
 import com.psymate.shared.time.Timestamps;
+import io.github.bucket4j.ConsumptionProbe;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -68,6 +71,15 @@ public class AuthService {
 
   static final Duration RESET_TTL = Duration.ofMinutes(30);
   static final Duration CONFIRM_TTL = Duration.ofHours(24);
+
+  /** Demandes de réinitialisation servies par compte et par heure (fiche 26, G Q24). */
+  static final int RESET_MAX_PER_WINDOW = 3;
+
+  static final Duration RESET_WINDOW = Duration.ofHours(1);
+
+  /** Règle de {@code app.rate-limits.rules} : demandes de réinitialisation par adresse. */
+  static final String RESET_ADDRESS_RULE = "auth-password-reset-address";
+
   static final Duration RESEND_MIN_INTERVAL = Duration.ofMinutes(1);
   public static final int RESEND_MAX_PER_DAY = 5;
 
@@ -85,6 +97,7 @@ public class AuthService {
   private final Clock clock;
   private final DomainEventPublisher events;
   private final LoginAttemptLimiter limiter;
+  private final RateLimiter rateLimiter;
   private final String dummyHash;
   private final TransactionTemplate tx;
   private final SecureRandom random = new SecureRandom();
@@ -98,6 +111,7 @@ public class AuthService {
       Clock clock,
       DomainEventPublisher events,
       LoginAttemptLimiter limiter,
+      RateLimiter rateLimiter,
       PlatformTransactionManager txManager) {
     this.practitioners = practitioners;
     this.tokens = tokens;
@@ -107,6 +121,7 @@ public class AuthService {
     this.clock = clock;
     this.events = events;
     this.limiter = limiter;
+    this.rateLimiter = rateLimiter;
     this.dummyHash = encoder.encode("psymate-timing-equalizer");
     this.tx = new TransactionTemplate(txManager);
   }
@@ -424,7 +439,7 @@ public class AuthService {
    */
   public void changeEmail(String email, String password, String newEmail, String ip) {
     String normalized = normalizeEmail(email);
-    String key = normalized + "|" + (ip == null ? "" : ip);
+    String key = LoginService.sourceKey(normalized, ip);
     limiter
         .remainingLock(key)
         .ifPresent(
@@ -436,6 +451,16 @@ public class AuthService {
         encoder.matches(password, found.map(PractitionerRow::passwordHash).orElse(dummyHash));
     if (found.isEmpty() || !ok) {
       var state = limiter.recordFailure(key);
+      // Même trace qu'un échec de connexion (audit de novembre 2026, M-4) : sans elle, cette route
+      // permettait d'essayer des mots de passe sans rien laisser au journal du compte.
+      found.ifPresent(
+          p ->
+              practitioners.insertSecurityEvent(
+                  p.id(),
+                  "login_failed",
+                  ip,
+                  "{\"reason\":\"bad_password\",\"route\":\"email_change\"}",
+                  clock.instant()));
       if (state.locked(clock.instant())) {
         throw new AccountLockedException(
             Math.max(1, Duration.between(clock.instant(), state.lockedUntil()).toSeconds()));
@@ -576,15 +601,34 @@ public class AuthService {
 
   // --- Réinitialisation du mot de passe ---
 
-  /** Toujours silencieux : ne révèle jamais l'existence du compte. */
+  /**
+   * Toujours silencieux : ne révèle jamais l'existence du compte. Au plus 3 demandes par heure et
+   * par adresse (fiche 26, G Q24), comptées que le compte existe ou non : au-delà, 429, et le lien
+   * déjà envoyé reste valable (sans ce plafond, des demandes en boucle invalidaient chaque lien dès
+   * son envoi et noyaient la boîte du praticien ; audit de novembre 2026, M-3).
+   */
   @Transactional
   public void requestPasswordReset(String email) {
-    Optional<PractitionerRow> found = practitioners.findByEmailNormalized(normalizeEmail(email));
+    String normalized = normalizeEmail(email);
+    ConsumptionProbe probe = rateLimiter.tryConsume(RESET_ADDRESS_RULE, normalized);
+    if (!probe.isConsumed()) {
+      throw new TooManyRequestsException(
+          Math.max(1, (probe.getNanosToWaitForRefill() + 999_999_999L) / 1_000_000_000L));
+    }
+    Optional<PractitionerRow> found = practitioners.findByEmailNormalized(normalized);
     if (found.isEmpty()) {
       return;
     }
     PractitionerRow p = found.get();
     Instant now = clock.instant();
+    // Second plafond, relu en base : il tient si le compteur en mémoire est vide (redémarrage,
+    // autre instance) ou saturé. Silencieux, comme pour une adresse inconnue : rien n'est envoyé
+    // et le lien en cours reste valable.
+    if (tokens.countCreatedSince(
+            p.id(), KIND_PASSWORD_RESET, Timestamps.utc(now.minus(RESET_WINDOW)))
+        >= RESET_MAX_PER_WINDOW) {
+      return;
+    }
     String token = newToken();
     tokens.consumeActive(p.id(), KIND_PASSWORD_RESET, Timestamps.utc(now));
     tokens.save(

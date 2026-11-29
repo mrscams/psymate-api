@@ -1,8 +1,10 @@
 package com.psymate.identity.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import com.psymate.identity.audit.AppendOnlyRoleCheck;
 import com.psymate.identity.model.AuthToken;
 import com.psymate.identity.model.Practitioner;
 import com.psymate.identity.model.SecurityEvent;
@@ -41,6 +43,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -59,6 +62,23 @@ import tools.jackson.databind.json.JsonMapper;
 @ActiveProfiles("test")
 @Import({SharedPostgres.class, SharedMailpit.class})
 class IdentityPersistenceIT {
+
+  /**
+   * Audit de novembre 2026, M-8 : connectée en propriétaire des tables (cas de la base partagée des
+   * tests), l'application pourrait réécrire le journal ; AppendOnlyRoleCheck refuse ce rôle hors
+   * des profils local et test.
+   */
+  @Test
+  void theOwnerRoleIsSeenAsAbleToRewriteSecurityEvents() {
+    assertThat(securityEvents.currentRoleCanRewriteSecurityEvents()).isTrue();
+    // Le garde de démarrage, rejoué comme hors développement : ce rôle est refusé.
+    MockEnvironment production = new MockEnvironment();
+    production.setActiveProfiles("prod");
+    assertThatThrownBy(
+            () -> new AppendOnlyRoleCheck(production, securityEvents).afterSingletonsInstantiated())
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("security_event");
+  }
 
   @Autowired private MockMvc mvc;
   @Autowired private JdbcTemplate jdbc;

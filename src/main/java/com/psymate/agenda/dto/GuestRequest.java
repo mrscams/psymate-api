@@ -1,8 +1,8 @@
 package com.psymate.agenda.dto;
 
+import com.psymate.shared.validation.BoundedPattern;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -33,9 +33,13 @@ public record GuestRequest(
                     + " parenthèses, au moins un chiffre (INVALID_FORMAT sinon) ; chaîne vide :"
                     + " aucun téléphone.",
             maxLength = 30,
+            pattern = GuestRequest.PHONE,
             example = "+33 6 12 34 56 78")
         @Size(max = 30)
-        @Pattern(regexp = GuestRequest.PHONE, message = GuestRequest.INVALID_FORMAT)
+        @BoundedPattern(
+            regexp = GuestRequest.PHONE,
+            max = 30,
+            message = GuestRequest.INVALID_FORMAT)
         String phone,
     @Schema(
             description =
@@ -43,9 +47,13 @@ public record GuestRequest(
                     + " point après elle, aucun espace (INVALID_FORMAT sinon) ; chaîne vide :"
                     + " aucun e-mail.",
             maxLength = 320,
+            pattern = GuestRequest.EMAIL,
             example = "sara.benali@example.test")
         @Size(max = 320)
-        @Pattern(regexp = GuestRequest.EMAIL, message = GuestRequest.INVALID_FORMAT)
+        @BoundedPattern(
+            regexp = GuestRequest.EMAIL,
+            max = 320,
+            message = GuestRequest.INVALID_FORMAT)
         String email) {
 
   /** Chiffres, espaces, +, point, tiret, parenthèses, au moins un chiffre ; ou vide (aucun). */

@@ -44,6 +44,10 @@ public final class RateLimitFilter extends OncePerRequestFilter {
   RateLimitFilter(String ruleName, RateLimiter limiter) {
     this.ruleName = ruleName;
     this.rule = limiter.rule(ruleName);
+    if (rule.key() == Key.VALUE) {
+      throw new IllegalArgumentException(
+          "rate limit rule " + ruleName + ": a value-keyed rule has no filter");
+    }
     this.limiter = limiter;
     this.matcher = matcherOf(rule);
   }

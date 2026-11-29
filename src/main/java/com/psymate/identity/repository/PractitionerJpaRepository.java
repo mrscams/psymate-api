@@ -150,7 +150,19 @@ public interface PractitionerJpaRepository
   @Query("update Practitioner p set p.lastLoginAt = :now where p.id = :id")
   int touchLastLogin(@Param("id") UUID id, @Param("now") OffsetDateTime now);
 
-  /** Reflète le compteur d'échecs et le verrou (audit) ; l'application du verrou est en mémoire. */
+  /**
+   * Reflète le nombre d'échecs d'une source sans toucher au verrou (audit de novembre 2026, M-4) :
+   * un mot de passe faux ne pose ni n'efface {@code locked_until}, que seul le verrou des codes 2FA
+   * écrit.
+   */
+  @Transactional
+  @Modifying(flushAutomatically = true)
+  @Query("update Practitioner p set p.failedLogins = :failures where p.id = :id")
+  int recordFailedAttempts(@Param("id") UUID id, @Param("failures") short failures);
+
+  /**
+   * Reflète le compteur d'échecs et le verrou des codes 2FA, relu après un mot de passe correct.
+   */
   @Transactional
   @Modifying(flushAutomatically = true)
   @Query(

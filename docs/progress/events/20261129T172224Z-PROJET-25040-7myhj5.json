@@ -1,0 +1,11 @@
+{
+  "at": "2026-11-29T17:22:24.830Z",
+  "task": "PROJET",
+  "agent": "reviewer",
+  "status": "review",
+  "summary": "PR 130 : 0 bloquant, 3 à corriger, 6 remarques",
+  "notes": "Corrigé : table pleine d'une règle de compte (les nouveaux demandeurs passent au lieu de partager un seau), second plafond de réinitialisation relu en base, forward-headers-strategy exigée hors développement, contrôle du rôle PostgreSQL avant l'ouverture du port, profil de développement mêlé à un autre, portée du verrou dans le journal, test des liens e-mail, ordre de G. Laissé : le cookie d'inscription est effacé en entier à la confirmation ; les liens d'export émis avant le déploiement restent valables pour un compte suspendu",
+  "pr": "https://github.com/mrscams/psymate-api/pull/130",
+  "branch": "fix/audit-medium-findings",
+  "checkout": "psymate-api"
+}

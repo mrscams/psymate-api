@@ -13,6 +13,17 @@ class AuditEventNativeQueriesImpl implements AuditEventNativeQueries {
   @PersistenceContext private EntityManager em;
 
   @Override
+  @Transactional(readOnly = true)
+  public boolean currentRoleCanRewriteSecurityEvents() {
+    Object allowed =
+        em.createNativeQuery(
+                "select has_table_privilege(current_user, 'security_event', 'UPDATE')"
+                    + " or has_table_privilege(current_user, 'security_event', 'DELETE')")
+            .getSingleResult();
+    return Boolean.TRUE.equals(allowed);
+  }
+
+  @Override
   @Transactional
   public void insertAuditEvent(
       UUID id,

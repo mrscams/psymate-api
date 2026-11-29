@@ -109,8 +109,10 @@ class ContractIT {
     // M16-02 : locale = ar dans les préférences et la demande de rendez-vous en ligne) ; 0.17.0 =
     // facturation (M15, premier pas M15-05 : prestations et profil de facturation du patient) ;
     // 0.17.1 = audit de novembre 2026, H-1 : le lien de confirmation n'ouvre une session que dans
-    // le navigateur de l'inscription (cookie PSYMATE_REGISTRATION).
-    assertThat(contractVersion).isEqualTo("0.17.1");
+    // le navigateur de l'inscription (cookie PSYMATE_REGISTRATION) ; 0.17.2 = audit de novembre
+    // 2026, M-3, M-6, M-7 : réponses 429 des routes de compte, 403 ACCOUNT_NOT_APPROVED à l'envoi
+    // d'une facture, export suivi par la session et liens d'une heure.
+    assertThat(contractVersion).isEqualTo("0.17.2");
     assertThat(info.get("title")).isEqualTo("PsyMate API");
   }
 

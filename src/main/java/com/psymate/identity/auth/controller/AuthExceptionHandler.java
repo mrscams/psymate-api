@@ -14,9 +14,14 @@ import com.psymate.identity.auth.model.PasswordChangeRequiredException;
 import com.psymate.identity.auth.model.PasswordPolicyException;
 import com.psymate.identity.auth.model.PasswordUnchangedException;
 import com.psymate.identity.auth.model.SessionNotFoundException;
+import com.psymate.identity.auth.model.TooManyRequestsException;
 import com.psymate.identity.auth.model.TwoFactorStateException;
 import com.psymate.identity.auth.service.AuthMessages;
 import com.psymate.shared.problem.AdviceOrder;
+import com.psymate.shared.problem.ErrorCode;
+import com.psymate.shared.problem.ProblemMessages;
+import com.psymate.shared.problem.Problems;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -148,6 +153,26 @@ class AuthExceptionHandler {
     pd.setProperty("retryAfterSeconds", ex.retryAfterSeconds());
     return ResponseEntity.status(HttpStatus.LOCKED)
         .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+        .body(pd);
+  }
+
+  /** Même réponse que le filtre de limitation de débit (shared.ratelimit). */
+  @ExceptionHandler(TooManyRequestsException.class)
+  ResponseEntity<ProblemDetail> tooManyRequests(
+      TooManyRequestsException ex, HttpServletRequest request) {
+    ProblemDetail pd =
+        Problems.of(
+            HttpStatus.TOO_MANY_REQUESTS,
+            ErrorCode.RATE_LIMITED,
+            Problems.titleOf(HttpStatus.TOO_MANY_REQUESTS),
+            ProblemMessages.detail(
+                ErrorCode.RATE_LIMITED,
+                ProblemMessages.localeOf(request),
+                Long.toString(ex.retryAfterSeconds())));
+    pd.setProperty("retryAfterSeconds", ex.retryAfterSeconds());
+    return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+        .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+        .header(HttpHeaders.CACHE_CONTROL, "no-store")
         .body(pd);
   }
 

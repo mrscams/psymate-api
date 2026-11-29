@@ -99,14 +99,25 @@ class AccountExportController implements AuthErrorScope {
           (session praticien, corps ignoré), ou compte refusé ou suspendu sans session, qui fournit \
           {email, password, otp?} dans le corps. Un seul export en cours par compte. Réponse 202 \
           asynchrone : jobId et statusUrl à interroger (GET /api/me/export/{jobId}), ou otpRequired \
-          sans création de job si la double authentification est active et que otp manque. Le zip \
-          (patients.md, puis un .md et un .pdf par patient) est conservé chiffré et téléchargeable \
-          7 jours. Ses documents sont en français quelle que soit la langue demandée : quand \
+          sans création de job si la double authentification est active et que otp manque. Le \
+          statusUrl ne porte un jeton que pour un compte identifié par ses identifiants ; un compte \
+          connecté suit et télécharge avec sa session. Le zip \
+          (patients.md, puis un .md et un .pdf par patient) est conservé chiffré 7 jours. Ses documents sont en français quelle que soit la langue demandée : quand \
           Accept-Language demande l'arabe (ar), ils sont rendus en français (G Q102) ; le passage \
           à l'arabe est proposé pour un second temps. Verrouillage de 15 minutes après 5 échecs \
           d'authentification (423 Retry-After).\
           """)
   @ApiResponses({
+    @ApiResponse(
+        responseCode = "429",
+        description = "RATE_LIMITED : plus de 10 demandes par heure depuis la même adresse IP.",
+        headers =
+            @Header(
+                name = "Retry-After",
+                description = "Secondes avant un nouvel essai.",
+                schema = @Schema(type = "integer")),
+        content =
+            @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemDetail.class))),
     @ApiResponse(
         responseCode = "202",
         description =
@@ -159,7 +170,8 @@ class AccountExportController implements AuthErrorScope {
     ExportTexts texts = ExportTexts.of(ProblemMessages.localeOf(http));
     Optional<CurrentPractitioner> me = CurrentPractitioner.get();
     UUID practitionerId;
-    if (me.isPresent()) {
+    boolean bySession = me.isPresent();
+    if (bySession) {
       practitionerId = me.get().id();
     } else {
       AccountExportRequest credentials =
@@ -173,7 +185,7 @@ class AccountExportController implements AuthErrorScope {
       }
       practitionerId = who.get().id();
     }
-    Requested requested = jobs.request(practitionerId, texts);
+    Requested requested = jobs.request(practitionerId, !bySession, texts);
     return ResponseEntity.accepted()
         .body(new ExportRequestedDto(requested.jobId(), requested.statusUrl()));
   }
@@ -204,9 +216,11 @@ class AccountExportController implements AuthErrorScope {
       description =
           """
           Public pour la chaîne de sécurité : praticien connecté propriétaire du job, ou porteur du \
-          paramètre token du statusUrl (compte suspendu sans session). À interroger jusqu'à ce que \
+          paramètre token du statusUrl si le compte est refusé ou suspendu (sans session) ; pour un \
+          compte qui peut se connecter, le jeton seul ne suffit pas. À interroger jusqu'à ce que \
           status vaille done ou failed. downloadUrl n'est renseigné que si le job est terminé et le \
-          lien non expiré (7 jours). Un job inconnu, d'un autre praticien ou un jeton faux donnent \
+          fichier encore conservé (7 jours) ; le lien lui-même ne vaut qu'une heure, chaque lecture \
+          du statut en donne un nouveau. Un job inconnu, d'un autre praticien ou un jeton faux donnent \
           le même 404, pour ne rien révéler.\
           """)
   @ApiResponses({
@@ -251,7 +265,9 @@ class AccountExportController implements AuthErrorScope {
       description =
           """
           Public pour la chaîne de sécurité : l'autorisation est la signature (paramètres exp et \
-          sig) de la downloadUrl renvoyée par GET /api/me/export/{jobId}, valable 7 jours. Renvoie \
+          sig) de la downloadUrl renvoyée par GET /api/me/export/{jobId}, valable une heure, et, \
+          pour un compte qui peut se connecter, la session de son propriétaire en plus (un compte \
+          refusé ou suspendu n'a que le lien). Renvoie \
           le zip déchiffré en pièce jointe (Content-Disposition attachment, nom \
           export-psymate-AAAAMMJJ.zip). Passé l'échéance ou une fois le fichier purgé : 410.\
           """)
@@ -272,12 +288,14 @@ class AccountExportController implements AuthErrorScope {
         responseCode = "403",
         description =
             "SIGNED_URL_INVALID : signature ou échéance absente, falsifiée ou illisible, job"
-                + " inconnu ou non terminé.",
+                + " inconnu ou non terminé, lien de plus d'une heure (relire le statut pour en"
+                + " obtenir un nouveau), ou session du propriétaire absente pour un compte qui"
+                + " peut se connecter.",
         content =
             @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemDetail.class))),
     @ApiResponse(
         responseCode = "410",
-        description = "EXPORT_EXPIRED : échéance passée ou fichier purgé.",
+        description = "EXPORT_EXPIRED : échéance du fichier passée (7 jours) ou fichier purgé.",
         content =
             @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemDetail.class)))
   })
@@ -297,7 +315,8 @@ class AccountExportController implements AuthErrorScope {
           String sig,
       HttpServletRequest http) {
     ExportTexts texts = ExportTexts.of(ProblemMessages.localeOf(http));
-    ZipFile file = jobs.file(jobId, exp, sig, texts);
+    ZipFile file =
+        jobs.file(jobId, exp, sig, CurrentPractitioner.get().map(CurrentPractitioner::id), texts);
     return ResponseEntity.ok()
         .header(
             HttpHeaders.CONTENT_DISPOSITION,

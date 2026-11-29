@@ -1,6 +1,7 @@
 package com.psymate.shared.ratelimit;
 
 import com.psymate.shared.ratelimit.RateLimitProperties.Key;
+import com.psymate.shared.ratelimit.RateLimitProperties.Overflow;
 import com.psymate.shared.ratelimit.RateLimitProperties.Rule;
 import com.psymate.shared.web.IpAddresses;
 import io.github.bucket4j.Bucket;
@@ -14,7 +15,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * Seaux Bucket4j de toutes les règles de {@link RateLimitProperties} (G Q24). Chaque règle a sa
  * propre table, bornée : nettoyage périodique des seaux pleins (un demandeur qui n'a rien consommé
  * ne coûte plus de mémoire) et, au-delà de {@link #MAX_TRACKED} demandeurs suivis, les nouveaux
- * partagent un seau commun (protection de la mémoire contre un scan avec des clés innombrables).
+ * partagent un seau commun (protection de la mémoire contre un scan avec des clés innombrables), ou
+ * passent sans être comptés si la règle le demande ({@code overflow: allow}, routes de compte).
  *
  * <p>Les clés {@code ip} sont normalisées par {@link IpAddresses#subnetKey} : une IPv6 est
  * regroupée par préfixe /64, une IPv4 reste telle quelle.
@@ -70,6 +72,11 @@ public final class RateLimiter {
       cleanupIfDue();
       String key = rule.key() == Key.IP ? IpAddresses.subnetKey(rawKey) : String.valueOf(rawKey);
       Bucket bucket = buckets.get(key);
+      if (bucket == null && buckets.size() >= MAX_TRACKED && rule.overflow() == Overflow.ALLOW) {
+        // Table pleine sur une règle qui laisse passer : ce demandeur n'est pas compté, pour que
+        // des adresses innombrables ne ferment pas la route à tout le monde.
+        return ConsumptionProbe.consumed(rule.limit(), 0L);
+      }
       if (bucket == null) {
         // Au-delà de la borne, les nouvelles clés partagent un seau commun (repris d'IpBuckets) :
         // pour la règle session, 50 000 sessions actives en même temps ramèneraient toutes les

@@ -519,7 +519,6 @@ class EmailChangeIT extends AbstractLoginIT {
     assertThat(mails.count(newAddress, LINK_SUBJECT)).isZero();
   }
 
-  /** Inscription d'un autre compte sur une adresse donnée, pour simuler la prise de l'adresse. */
   // ---- audit de novembre 2026, M-1 : un lien en attente ne survit pas au remplacement du mot de
   // passe (celui qui a tenu une session et l'ancien mot de passe ne garde pas de porte d'entrée)
 
@@ -602,6 +601,7 @@ class EmailChangeIT extends AbstractLoginIT {
     assertThat(currentEmail(id)).isEqualTo(wanted);
   }
 
+  /** Inscription d'un autre compte sur une adresse donnée, pour simuler la prise de l'adresse. */
   private void registerOn(String email) throws Exception {
     MvcResult r =
         post(

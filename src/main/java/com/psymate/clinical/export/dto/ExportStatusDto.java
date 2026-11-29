@@ -11,7 +11,7 @@ public record ExportStatusDto(
     @Schema(
             description =
                 "État du job : queued = en attente ; running = en cours de génération ; done ="
-                    + " terminé, fichier téléchargeable tant que le lien n'a pas expiré ; failed"
+                    + " terminé, fichier téléchargeable jusqu'à expiresAt ; failed"
                     + " = échec (voir error).",
             allowableValues = {"queued", "running", "done", "failed"},
             example = "running")
@@ -24,15 +24,16 @@ public record ExportStatusDto(
         Instant finishedAt,
     @Schema(
             description =
-                "Échéance du lien de téléchargement, 7 jours après la fin. Null tant que le job"
-                    + " n'est pas terminé.",
+                "Échéance du fichier, 7 jours après la fin : au-delà il n'est plus"
+                    + " téléchargeable. Null tant que le job n'est pas terminé.",
             example = "2026-10-27T19:06:00Z")
         Instant expiresAt,
     @Schema(
             description =
                 "URL relative signée du fichier zip (GET /api/me/export/{jobId}/file avec exp et"
-                    + " sig). Renseignée seulement quand le job est terminé et le lien non"
-                    + " expiré, null sinon.")
+                    + " sig), valable une heure : relire le statut pour en obtenir une nouvelle."
+                    + " Renseignée seulement quand le job est terminé et le fichier encore"
+                    + " conservé, null sinon.")
         String downloadUrl,
     @Schema(description = "Message d'erreur, renseigné seulement quand status vaut failed.")
         String error) {}

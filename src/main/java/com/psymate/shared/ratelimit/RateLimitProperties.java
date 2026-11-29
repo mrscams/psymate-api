@@ -25,21 +25,42 @@ public record RateLimitProperties(Map<String, Rule> rules) {
     /** Adresse IP de la connexion (IPv6 ramenée à son /64). */
     IP,
     /** Identifiant de la session HTTP ; sans session, la requête n'est pas comptée. */
-    SESSION
+    SESSION,
+    /**
+     * Valeur fournie par le code appelant ({@link RateLimiter#tryConsume}), par exemple une adresse
+     * e-mail normalisée : aucun filtre ne sait la lire d'une requête, la règle n'a pas de motif.
+     */
+    VALUE
+  }
+
+  /** Ce que devient un nouveau demandeur quand la table d'une règle est pleine. */
+  public enum Overflow {
+    /**
+     * Les nouveaux demandeurs partagent un seau commun (défaut : protège la mémoire et le débit).
+     */
+    SHARE,
+    /**
+     * Les nouveaux demandeurs passent sans être comptés. Pour les routes de compte : avec un seau
+     * commun, il suffirait de présenter assez d'adresses différentes pour que plus personne ne
+     * puisse se connecter ou s'inscrire. Les demandeurs déjà suivis restent limités.
+     */
+    ALLOW
   }
 
   /**
    * Une règle. {@code methods} vide = toutes les méthodes ; {@code pattern} est un motif de chemin
-   * Spring (sur le chemin décodé).
+   * Spring (sur le chemin décodé), obligatoire sauf pour une clé {@code value}.
    */
-  public record Rule(String pattern, Set<String> methods, Key key, int limit, Duration period) {
+  public record Rule(
+      String pattern, Set<String> methods, Key key, int limit, Duration period, Overflow overflow) {
 
     public Rule {
-      if (pattern == null || pattern.isBlank()) {
-        throw new IllegalArgumentException("rate limit rule: pattern is required");
-      }
+      overflow = overflow == null ? Overflow.SHARE : overflow;
       if (key == null) {
         throw new IllegalArgumentException("rate limit rule: key is required");
+      }
+      if (key != Key.VALUE && (pattern == null || pattern.isBlank())) {
+        throw new IllegalArgumentException("rate limit rule: pattern is required");
       }
       if (limit < 1) {
         throw new IllegalArgumentException("rate limit rule: limit must be at least 1");

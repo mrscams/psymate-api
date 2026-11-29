@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-29T17:14:39.983Z",
+  "task": "PROJET",
+  "agent": "claude",
+  "status": "review",
+  "summary": "Sécurité : constats moyens de l'audit (M-2 à M-8), PR 130 ouverte",
+  "notes": "G Q105 à Q109 (choix d'implémentation non relus) ; contrat 0.17.2 ; verify local : 904 unitaires verts, 1 692 IT sur 1 693, l'échec (SharedDatabaseIsolationIT, recherche de l'annuaire sur étiquettes aléatoires) est hors du code modifié et vert relancé seul ; porte aussi les retouches de revue de la PR 129",
+  "next": "Revue reviewer, CI verte, fusion",
+  "pr": "https://github.com/mrscams/psymate-api/pull/130",
+  "branch": "fix/audit-medium-findings",
+  "checkout": "psymate-api"
+}

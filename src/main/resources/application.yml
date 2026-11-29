@@ -1,8 +1,10 @@
+# Aucun profil par defaut (audit de novembre 2026, M-8) : lancee sans profil, l API ne demarre pas
+# (ni base, ni cle app.crypto.key, ni secret de reservation), au lieu de tourner en profil local
+# avec les secrets de developpement. En local : ./mvnw spring-boot:run (profil local pose par la
+# propriete spring-boot.run.profiles de pom.xml) ou SPRING_PROFILES_ACTIVE=local.
 spring:
   application:
     name: psymate-api
-  profiles:
-    default: local
   modulith:
     events:
       # Laisse a false : le rejeu au demarrage est fait par EventRepublisher (app.events.*), avec un
@@ -67,7 +69,7 @@ app:
     email: ${APP_SUPPORT_EMAIL:support@example.test}
   contract:
     # Version du contrat OpenAPI publie ; a bumper avant de poser un tag contract-vX.Y.Z.
-    version: 0.17.1
+    version: 0.17.2
   # Profil 360 (M13-02, G Q70) : plafond d informations actives par patient ; au-dela, la creation
   # repond 422 PROFILE_ITEM_LIMIT_REACHED. Abaisse seulement par les tests.
   patients:
@@ -85,10 +87,11 @@ app:
       online-cancelled-retention: P30D
   # Prise de rendez-vous en ligne (M14-06, G Q73, Q79). hash-secret : secret du HMAC-SHA-256 de
   # l adresse du demandeur (booking_request.email_hash, plafond de 3 e-mails par heure et par
-  # adresse). Valeur d exemple non reelle pour le developpement et les tests : a definir par
-  # environnement (APP_BOOKING_HASH_SECRET). verify-ttl : validite du lien de verification.
+  # adresse). A definir par environnement (APP_BOOKING_HASH_SECRET) : sans valeur, l API ne
+  # demarre pas. La valeur d exemple, publique, n existe que dans les profils local et test
+  # (M-8). verify-ttl : validite du lien de verification.
   booking:
-    hash-secret: ${APP_BOOKING_HASH_SECRET:exemple-non-secret-booking-hash-dev-et-tests}
+    hash-secret: ${APP_BOOKING_HASH_SECRET:}
     verify-ttl: PT30M
     # M14-07 (G Q82) : une demande en attente (mode manual) est annulee d office pending-ttl apres
     # la verification, ou au debut du creneau si c est plus tot ; tache toutes les 15 minutes.
@@ -131,6 +134,84 @@ app:
         key: session
         limit: 600
         period: 1m
+      # Routes de compte ouvertes sans session (audit de novembre 2026, M-3, G Q105) : chacune
+      # hache un mot de passe (Argon2id, 19 Mio), cree un compte ou envoie un e-mail. Par IP,
+      # posees avant l autorisation dans la chaine d identity. 10 / h / IP est la valeur de Q24 ;
+      # la connexion et les liens recus par e-mail ont une limite plus large (plusieurs praticiens
+      # derriere la meme adresse). Les profils local et test les relevent (seed, e2e, tests).
+      # overflow allow : quand la table d une regle est pleine (50 000 demandeurs suivis), un
+      # nouveau demandeur passe sans etre compte au lieu de partager un seau commun, pour que des
+      # adresses innombrables ne ferment pas la connexion ou l inscription a tout le monde.
+      auth-register:
+        pattern: "/api/auth/{route:register|signup}"
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+        overflow: allow
+      auth-login:
+        pattern: /api/auth/login
+        methods: POST
+        key: ip
+        limit: 30
+        period: 5m
+        overflow: allow
+      auth-password-reset-request:
+        pattern: /api/auth/password-reset/request
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+        overflow: allow
+      auth-password-reset-confirm:
+        pattern: /api/auth/password-reset/confirm
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+        overflow: allow
+      auth-password-change:
+        pattern: /api/auth/password/change
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+        overflow: allow
+      auth-email-change:
+        pattern: /api/auth/email/change
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+        overflow: allow
+      auth-email-link:
+        pattern: "/api/auth/email/{step:confirm|resend}"
+        methods: POST
+        key: ip
+        limit: 30
+        period: 1h
+        overflow: allow
+      me-appeal:
+        pattern: /api/me/appeal
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+        overflow: allow
+      me-export:
+        pattern: /api/me/export
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+        overflow: allow
+      # Demandes de reinitialisation par adresse e-mail normalisee, que le compte existe ou non
+      # (fiche 26, Q24 : 3 / h / e-mail). Cle fournie par AuthService : pas de motif, pas de filtre.
+      auth-password-reset-address:
+        key: value
+        limit: 3
+        period: 1h
+        overflow: allow
   auth:
     session-default: 12h
     session-remember-me: 30d
@@ -170,6 +251,33 @@ info:
   profile: local
 
 app:
+  # Poste local : le seed et les tests e2e du web inscrivent et connectent des comptes en serie
+  # depuis une seule adresse. Les limites des routes de compte (M-3) sont relevees ici seulement.
+  rate-limits:
+    rules:
+      auth-register:
+        limit: 1000000
+      auth-login:
+        limit: 1000000
+      auth-password-reset-request:
+        limit: 1000000
+      auth-password-reset-confirm:
+        limit: 1000000
+      auth-password-change:
+        limit: 1000000
+      auth-email-change:
+        limit: 1000000
+      auth-email-link:
+        limit: 1000000
+      me-appeal:
+        limit: 1000000
+      me-export:
+        limit: 1000000
+      auth-password-reset-address:
+        limit: 1000000
+  booking:
+    # DEV ONLY : valeur d exemple publique, refusee au demarrage hors des profils local et test.
+    hash-secret: ${APP_BOOKING_HASH_SECRET:exemple-non-secret-booking-hash-dev-et-tests}
   mail:
     from: test@gmail.com
   directory:
@@ -192,10 +300,36 @@ spring:
       ddl-auto: validate
 
 app:
+  # Les tests inscrivent et connectent des centaines de comptes depuis la meme adresse : les
+  # limites des routes de compte (M-3) sont relevees, AuthRateLimitIT remet les valeurs reelles.
+  rate-limits:
+    rules:
+      auth-register:
+        limit: 1000000
+      auth-login:
+        limit: 1000000
+      auth-password-reset-request:
+        limit: 1000000
+      auth-password-reset-confirm:
+        limit: 1000000
+      auth-password-change:
+        limit: 1000000
+      auth-email-change:
+        limit: 1000000
+      auth-email-link:
+        limit: 1000000
+      me-appeal:
+        limit: 1000000
+      me-export:
+        limit: 1000000
+      auth-password-reset-address:
+        limit: 1000000
   events:
     # Le rejeu automatique au demarrage ne touche jamais aux lignes que les tests comptent.
     republish-older-than: 1h
   booking:
+    # Valeur d exemple publique, refusee au demarrage hors des profils local et test.
+    hash-secret: exemple-non-secret-booking-hash-dev-et-tests
     expiry:
       # Desactivee : chaque contexte de test la lancerait toutes les 15 minutes sur la base
       # partagee ; les tests appellent BookingExpiryJob.run() eux-memes (M14-07).

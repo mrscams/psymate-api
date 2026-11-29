@@ -124,6 +124,14 @@ class AuthController {
           """)
   @ApiResponses({
     @ApiResponse(
+        responseCode = "429",
+        description = "RATE_LIMITED : plus de 10 inscriptions par heure depuis la même adresse IP.",
+        headers = @Header(name = "Retry-After", description = "Secondes avant nouvel essai"),
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
+    @ApiResponse(
         responseCode = "201",
         description =
             "Inscription enregistrée (ou adresse déjà connue : réponse identique), e-mail envoyé.",
@@ -186,6 +194,14 @@ class AuthController {
       deprecated = true)
   @ApiResponses({
     @ApiResponse(
+        responseCode = "429",
+        description = "RATE_LIMITED : plus de 10 inscriptions par heure depuis la même adresse IP.",
+        headers = @Header(name = "Retry-After", description = "Secondes avant nouvel essai"),
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
+    @ApiResponse(
         responseCode = "201",
         description =
             "Inscription enregistrée (ou adresse déjà connue : réponse identique), e-mail envoyé.",
@@ -243,6 +259,15 @@ class AuthController {
           inconnu ou remplacé par un renvoi donne 410.\
           """)
   @ApiResponses({
+    @ApiResponse(
+        responseCode = "429",
+        description =
+            "RATE_LIMITED : plus de 30 appels par heure aux routes de lien e-mail depuis la même adresse IP.",
+        headers = @Header(name = "Retry-After", description = "Secondes avant nouvel essai"),
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
     @ApiResponse(
         responseCode = "204",
         description =
@@ -374,6 +399,14 @@ class AuthController {
           """)
   @ApiResponses({
     @ApiResponse(
+        responseCode = "429",
+        description = "RATE_LIMITED : plus de 10 demandes par heure depuis la même adresse IP.",
+        headers = @Header(name = "Retry-After", description = "Secondes avant nouvel essai"),
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
+    @ApiResponse(
         responseCode = "202",
         description =
             "Demande acceptée ; l'adresse n'est changée que si les conditions sont réunies."),
@@ -468,6 +501,15 @@ class AuthController {
           5 échecs pour le même e-mail et la même IP : 423 pendant 15 min.\
           """)
   @ApiResponses({
+    @ApiResponse(
+        responseCode = "429",
+        description =
+            "RATE_LIMITED : plus de 30 tentatives de connexion en 5 minutes depuis la même adresse IP.",
+        headers = @Header(name = "Retry-After", description = "Secondes avant nouvel essai"),
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
     @ApiResponse(
         responseCode = "200",
         description = "Session ouverte ; le praticien connecté est renvoyé.",
@@ -581,6 +623,14 @@ class AuthController {
           que le login (5 échecs, 15 min).\
           """)
   @ApiResponses({
+    @ApiResponse(
+        responseCode = "429",
+        description = "RATE_LIMITED : plus de 10 demandes par heure depuis la même adresse IP.",
+        headers = @Header(name = "Retry-After", description = "Secondes avant nouvel essai"),
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
     @ApiResponse(
         responseCode = "204",
         description = "Mot de passe changé, sessions révoquées, aucune session ouverte."),
@@ -728,6 +778,15 @@ class AuthController {
           """)
   @ApiResponses({
     @ApiResponse(
+        responseCode = "429",
+        description =
+            "RATE_LIMITED : plus de 10 demandes par heure depuis la même adresse IP, ou plus de 3 par heure pour la même adresse e-mail (que le compte existe ou non) ; le lien déjà envoyé reste valable.",
+        headers = @Header(name = "Retry-After", description = "Secondes avant nouvel essai"),
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
+    @ApiResponse(
         responseCode = "202",
         description = "Demande acceptée ; un e-mail part seulement si le compte existe."),
     @ApiResponse(
@@ -756,6 +815,14 @@ class AuthController {
           révoquées ; aucune session n'est ouverte (se connecter via POST /api/auth/login).\
           """)
   @ApiResponses({
+    @ApiResponse(
+        responseCode = "429",
+        description = "RATE_LIMITED : plus de 10 essais par heure depuis la même adresse IP.",
+        headers = @Header(name = "Retry-After", description = "Secondes avant nouvel essai"),
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
     @ApiResponse(responseCode = "204", description = "Mot de passe remplacé, sessions révoquées."),
     @ApiResponse(
         responseCode = "410",

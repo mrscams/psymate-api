@@ -25,21 +25,26 @@ public record RateLimitProperties(Map<String, Rule> rules) {
     /** Adresse IP de la connexion (IPv6 ramenée à son /64). */
     IP,
     /** Identifiant de la session HTTP ; sans session, la requête n'est pas comptée. */
-    SESSION
+    SESSION,
+    /**
+     * Valeur fournie par le code appelant ({@link RateLimiter#tryConsume}), par exemple une adresse
+     * e-mail normalisée : aucun filtre ne sait la lire d'une requête, la règle n'a pas de motif.
+     */
+    VALUE
   }
 
   /**
    * Une règle. {@code methods} vide = toutes les méthodes ; {@code pattern} est un motif de chemin
-   * Spring (sur le chemin décodé).
+   * Spring (sur le chemin décodé), obligatoire sauf pour une clé {@code value}.
    */
   public record Rule(String pattern, Set<String> methods, Key key, int limit, Duration period) {
 
     public Rule {
-      if (pattern == null || pattern.isBlank()) {
-        throw new IllegalArgumentException("rate limit rule: pattern is required");
-      }
       if (key == null) {
         throw new IllegalArgumentException("rate limit rule: key is required");
+      }
+      if (key != Key.VALUE && (pattern == null || pattern.isBlank())) {
+        throw new IllegalArgumentException("rate limit rule: pattern is required");
       }
       if (limit < 1) {
         throw new IllegalArgumentException("rate limit rule: limit must be at least 1");

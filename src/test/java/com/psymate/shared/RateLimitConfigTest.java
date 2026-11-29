@@ -9,6 +9,8 @@ import com.psymate.shared.ratelimit.RateLimiter;
 import com.psymate.shared.web.IpAddresses;
 import io.github.bucket4j.ConsumptionProbe;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -37,7 +39,21 @@ class RateLimitConfigTest {
         ctx -> {
           RateLimitProperties props = ctx.getBean(RateLimitProperties.class);
           assertThat(props.rules())
-              .containsOnlyKeys("public-directory", "public-contact", "public-booking", "session");
+              .containsOnlyKeys(
+                  "public-directory",
+                  "public-contact",
+                  "public-booking",
+                  "session",
+                  "auth-register",
+                  "auth-login",
+                  "auth-password-reset-request",
+                  "auth-password-reset-confirm",
+                  "auth-password-change",
+                  "auth-email-change",
+                  "auth-email-link",
+                  "me-appeal",
+                  "me-export",
+                  "auth-password-reset-address");
 
           Rule directory = props.rules().get("public-directory");
           assertThat(directory.pattern()).isEqualTo("/api/public/**");
@@ -67,6 +83,51 @@ class RateLimitConfigTest {
           assertThat(session.limit()).isEqualTo(600);
           assertThat(session.period()).isEqualTo(Duration.ofMinutes(1));
         });
+  }
+
+  /**
+   * Routes de compte (audit de novembre 2026, M-3, G Q105). Lu hors des profils local et test, qui
+   * relèvent ces limites pour le seed, les e2e et les tests.
+   */
+  @Test
+  void accountRouteRulesKeepTheirLimitsOutsideLocalAndTest() {
+    runner
+        .withSystemProperties("spring.profiles.active=limites-reelles")
+        .run(
+            ctx -> {
+              Map<String, Rule> rules = ctx.getBean(RateLimitProperties.class).rules();
+              for (String hourly :
+                  List.of(
+                      "auth-register",
+                      "auth-password-reset-request",
+                      "auth-password-reset-confirm",
+                      "auth-password-change",
+                      "auth-email-change",
+                      "me-appeal",
+                      "me-export")) {
+                Rule rule = rules.get(hourly);
+                assertThat(rule.key()).as(hourly).isEqualTo(Key.IP);
+                assertThat(rule.methods()).as(hourly).isEqualTo(Set.of("POST"));
+                assertThat(rule.limit()).as(hourly).isEqualTo(10);
+                assertThat(rule.period()).as(hourly).isEqualTo(Duration.ofHours(1));
+              }
+              assertThat(rules.get("auth-register").pattern())
+                  .isEqualTo("/api/auth/{route:register|signup}");
+              assertThat(rules.get("auth-login").pattern()).isEqualTo("/api/auth/login");
+              assertThat(rules.get("auth-login").limit()).isEqualTo(30);
+              assertThat(rules.get("auth-login").period()).isEqualTo(Duration.ofMinutes(5));
+              assertThat(rules.get("auth-email-link").pattern())
+                  .isEqualTo("/api/auth/email/{step:confirm|resend}");
+              assertThat(rules.get("auth-email-link").limit()).isEqualTo(30);
+              assertThat(rules.get("auth-email-link").period()).isEqualTo(Duration.ofHours(1));
+
+              // Par adresse e-mail (fiche 26) : clé fournie par le service, sans motif ni filtre.
+              Rule address = rules.get("auth-password-reset-address");
+              assertThat(address.key()).isEqualTo(Key.VALUE);
+              assertThat(address.pattern()).isNull();
+              assertThat(address.limit()).isEqualTo(3);
+              assertThat(address.period()).isEqualTo(Duration.ofHours(1));
+            });
   }
 
   @Test

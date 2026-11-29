@@ -11,6 +11,7 @@ import com.psymate.shared.ratelimit.RateLimitFilter;
 import com.psymate.shared.ratelimit.RateLimitFilters;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -36,6 +37,19 @@ class SecurityConfig {
   Clock clock() {
     return Clock.systemUTC();
   }
+
+  /** Règles par IP de {@code app.rate-limits.rules} posées sur les routes de compte (M-3). */
+  static final List<String> ACCOUNT_RATE_LIMITS =
+      List.of(
+          "auth-register",
+          "auth-login",
+          "auth-password-reset-request",
+          "auth-password-reset-confirm",
+          "auth-password-change",
+          "auth-email-change",
+          "auth-email-link",
+          "me-appeal",
+          "me-export");
 
   /**
    * Cookie de session HttpOnly, Secure, SameSite=Lax. Défini explicitement : les propriétés
@@ -147,6 +161,13 @@ class SecurityConfig {
                                     ErrorCode.ADMIN_ROLE_REQUIRED,
                                     "Accès réservé à l'administration",
                                     "Cette ressource est réservée aux administrateurs."))));
+    // Audit de novembre 2026, M-3 : les routes de compte ouvertes sans session sont limitées par
+    // IP avant l'autorisation, donc avant tout hachage de mot de passe ou envoi d'e-mail. Ajoutées
+    // après la règle « session » : la position enregistrée pour RateLimitFilter (repère
+    // d'AuditFilter) reste celle de cette règle.
+    for (String rule : ACCOUNT_RATE_LIMITS) {
+      http.addFilterBefore(rateLimits.forRule(rule), AuthorizationFilter.class);
+    }
     return http.build();
   }
 }

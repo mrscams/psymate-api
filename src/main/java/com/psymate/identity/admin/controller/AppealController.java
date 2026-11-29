@@ -80,6 +80,14 @@ class AppealController implements AuthErrorScope {
         description = "Recours enregistré, au statut open ; en attente d'un administrateur.",
         content = @Content(schema = @Schema(implementation = AppealCreatedDto.class))),
     @ApiResponse(
+        responseCode = "429",
+        description = "RATE_LIMITED : plus de 10 dépôts par heure depuis la même adresse IP.",
+        headers = @Header(name = "Retry-After", description = "Secondes avant nouvel essai"),
+        content =
+            @Content(
+                mediaType = "application/problem+json",
+                schema = @Schema(implementation = ProblemDetail.class))),
+    @ApiResponse(
         responseCode = "202",
         description =
             "Identifiants corrects, 2FA active et code absent : renvoyer la même requête avec"

@@ -131,6 +131,71 @@ app:
         key: session
         limit: 600
         period: 1m
+      # Routes de compte ouvertes sans session (audit de novembre 2026, M-3, G Q105) : chacune
+      # hache un mot de passe (Argon2id, 19 Mio), cree un compte ou envoie un e-mail. Par IP,
+      # posees avant l autorisation dans la chaine d identity. 10 / h / IP est la valeur de Q24 ;
+      # la connexion et les liens recus par e-mail ont une limite plus large (plusieurs praticiens
+      # derriere la meme adresse). Les profils local et test les relevent (seed, e2e, tests).
+      auth-register:
+        pattern: "/api/auth/{route:register|signup}"
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+      auth-login:
+        pattern: /api/auth/login
+        methods: POST
+        key: ip
+        limit: 30
+        period: 5m
+      auth-password-reset-request:
+        pattern: /api/auth/password-reset/request
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+      auth-password-reset-confirm:
+        pattern: /api/auth/password-reset/confirm
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+      auth-password-change:
+        pattern: /api/auth/password/change
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+      auth-email-change:
+        pattern: /api/auth/email/change
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+      auth-email-link:
+        pattern: "/api/auth/email/{step:confirm|resend}"
+        methods: POST
+        key: ip
+        limit: 30
+        period: 1h
+      me-appeal:
+        pattern: /api/me/appeal
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+      me-export:
+        pattern: /api/me/export
+        methods: POST
+        key: ip
+        limit: 10
+        period: 1h
+      # Demandes de reinitialisation par adresse e-mail normalisee, que le compte existe ou non
+      # (fiche 26, Q24 : 3 / h / e-mail). Cle fournie par AuthService : pas de motif, pas de filtre.
+      auth-password-reset-address:
+        key: value
+        limit: 3
+        period: 1h
   auth:
     session-default: 12h
     session-remember-me: 30d
@@ -170,6 +235,30 @@ info:
   profile: local
 
 app:
+  # Poste local : le seed et les tests e2e du web inscrivent et connectent des comptes en serie
+  # depuis une seule adresse. Les limites des routes de compte (M-3) sont relevees ici seulement.
+  rate-limits:
+    rules:
+      auth-register:
+        limit: 1000000
+      auth-login:
+        limit: 1000000
+      auth-password-reset-request:
+        limit: 1000000
+      auth-password-reset-confirm:
+        limit: 1000000
+      auth-password-change:
+        limit: 1000000
+      auth-email-change:
+        limit: 1000000
+      auth-email-link:
+        limit: 1000000
+      me-appeal:
+        limit: 1000000
+      me-export:
+        limit: 1000000
+      auth-password-reset-address:
+        limit: 1000000
   mail:
     from: test@gmail.com
   directory:
@@ -192,6 +281,30 @@ spring:
       ddl-auto: validate
 
 app:
+  # Les tests inscrivent et connectent des centaines de comptes depuis la meme adresse : les
+  # limites des routes de compte (M-3) sont relevees, AuthRateLimitIT remet les valeurs reelles.
+  rate-limits:
+    rules:
+      auth-register:
+        limit: 1000000
+      auth-login:
+        limit: 1000000
+      auth-password-reset-request:
+        limit: 1000000
+      auth-password-reset-confirm:
+        limit: 1000000
+      auth-password-change:
+        limit: 1000000
+      auth-email-change:
+        limit: 1000000
+      auth-email-link:
+        limit: 1000000
+      me-appeal:
+        limit: 1000000
+      me-export:
+        limit: 1000000
+      auth-password-reset-address:
+        limit: 1000000
   events:
     # Le rejeu automatique au demarrage ne touche jamais aux lignes que les tests comptent.
     republish-older-than: 1h

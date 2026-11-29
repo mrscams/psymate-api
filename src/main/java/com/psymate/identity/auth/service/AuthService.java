@@ -16,6 +16,7 @@ import com.psymate.identity.auth.model.PasswordPolicyException;
 import com.psymate.identity.auth.model.PasswordUnchangedException;
 import com.psymate.identity.auth.model.PhoneNumbers;
 import com.psymate.identity.auth.model.PractitionerRow;
+import com.psymate.identity.auth.model.TooManyRequestsException;
 import com.psymate.identity.auth.repository.PractitionerRepository;
 import com.psymate.identity.auth.repository.PractitionerRepository.Contact;
 import com.psymate.identity.model.AuthToken;
@@ -23,7 +24,9 @@ import com.psymate.identity.repository.AuthTokenJpaRepository;
 import com.psymate.identity.repository.AuthTokenNativeQueries.ConsumedToken;
 import com.psymate.identity.repository.UniqueViolations;
 import com.psymate.shared.i18n.ServedLanguage;
+import com.psymate.shared.ratelimit.RateLimiter;
 import com.psymate.shared.time.Timestamps;
+import io.github.bucket4j.ConsumptionProbe;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -68,6 +71,10 @@ public class AuthService {
 
   static final Duration RESET_TTL = Duration.ofMinutes(30);
   static final Duration CONFIRM_TTL = Duration.ofHours(24);
+
+  /** Règle de {@code app.rate-limits.rules} : demandes de réinitialisation par adresse. */
+  static final String RESET_ADDRESS_RULE = "auth-password-reset-address";
+
   static final Duration RESEND_MIN_INTERVAL = Duration.ofMinutes(1);
   public static final int RESEND_MAX_PER_DAY = 5;
 
@@ -85,6 +92,7 @@ public class AuthService {
   private final Clock clock;
   private final DomainEventPublisher events;
   private final LoginAttemptLimiter limiter;
+  private final RateLimiter rateLimiter;
   private final String dummyHash;
   private final TransactionTemplate tx;
   private final SecureRandom random = new SecureRandom();
@@ -98,6 +106,7 @@ public class AuthService {
       Clock clock,
       DomainEventPublisher events,
       LoginAttemptLimiter limiter,
+      RateLimiter rateLimiter,
       PlatformTransactionManager txManager) {
     this.practitioners = practitioners;
     this.tokens = tokens;
@@ -107,6 +116,7 @@ public class AuthService {
     this.clock = clock;
     this.events = events;
     this.limiter = limiter;
+    this.rateLimiter = rateLimiter;
     this.dummyHash = encoder.encode("psymate-timing-equalizer");
     this.tx = new TransactionTemplate(txManager);
   }
@@ -576,10 +586,21 @@ public class AuthService {
 
   // --- Réinitialisation du mot de passe ---
 
-  /** Toujours silencieux : ne révèle jamais l'existence du compte. */
+  /**
+   * Toujours silencieux : ne révèle jamais l'existence du compte. Au plus 3 demandes par heure et
+   * par adresse (fiche 26, G Q24), comptées que le compte existe ou non : au-delà, 429, et le lien
+   * déjà envoyé reste valable (sans ce plafond, des demandes en boucle invalidaient chaque lien dès
+   * son envoi et noyaient la boîte du praticien ; audit de novembre 2026, M-3).
+   */
   @Transactional
   public void requestPasswordReset(String email) {
-    Optional<PractitionerRow> found = practitioners.findByEmailNormalized(normalizeEmail(email));
+    String normalized = normalizeEmail(email);
+    ConsumptionProbe probe = rateLimiter.tryConsume(RESET_ADDRESS_RULE, normalized);
+    if (!probe.isConsumed()) {
+      throw new TooManyRequestsException(
+          Math.max(1, (probe.getNanosToWaitForRefill() + 999_999_999L) / 1_000_000_000L));
+    }
+    Optional<PractitionerRow> found = practitioners.findByEmailNormalized(normalized);
     if (found.isEmpty()) {
       return;
     }

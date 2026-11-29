@@ -511,4 +511,22 @@ class MeSecurityIT extends AbstractLoginIT {
                 .getStatus())
         .isEqualTo(401);
   }
+
+  /** Audit de novembre 2026, M-5 : un 401 ne crée ni session en base ni cookie. */
+  @Test
+  void anAnonymousRequestToAProtectedRouteCreatesNoSession() throws Exception {
+    int before = jdbc.queryForObject("select count(*) from spring_session", Integer.class);
+
+    MvcResult read = mvc.perform(get("/api/patients")).andReturn();
+    MvcResult write = post("/api/patients", Map.of("lastName", "Anonyme"), null, IP);
+    MvcResult admin = mvc.perform(get("/api/admin/practitioners")).andReturn();
+
+    for (MvcResult r : List.of(read, write, admin)) {
+      assertThat(r.getResponse().getStatus()).isEqualTo(401);
+      assertThat(r.getResponse().getHeaders("Set-Cookie")).isEmpty();
+      assertThat(r.getRequest().getSession(false)).isNull();
+    }
+    assertThat(jdbc.queryForObject("select count(*) from spring_session", Integer.class))
+        .isEqualTo(before);
+  }
 }

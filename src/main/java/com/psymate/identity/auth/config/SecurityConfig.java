@@ -89,6 +89,10 @@ class SecurityConfig {
         // classique), et le cookie de session est SameSite=Lax, donc non envoyé sur les POST
         // inter-sites. Les endpoints ne modifient jamais l'état en GET.
         .csrf(csrf -> csrf.disable())
+        // Audit de novembre 2026, M-5 : l'API ne redirige jamais vers une page de connexion. Le
+        // cache de requêtes par défaut créait une session en base (et un cookie) pour chaque
+        // requête anonyme refusée par un 401.
+        .requestCache(cache -> cache.disable())
         .securityContext(sc -> sc.securityContextRepository(repo))
         .authorizeHttpRequests(
             auth ->

@@ -274,7 +274,7 @@ class AccountExportJobIT extends ExportTestSupport {
                 () -> new JsonNodeLike(body(get("/api/me/export/" + jobId, as(doctor)))),
                 n -> "done".equals(n.str("status")) || "failed".equals(n.str("status")));
     assertThat(done.str("status")).isEqualTo("done");
-    get(done.str("downloadUrl"), null).andExpect(status().isOk());
+    get(done.str("downloadUrl"), as(doctor)).andExpect(status().isOk());
 
     // Un export terminé ne bloque pas le suivant.
     post("/api/me/export", null, as(doctor)).andExpect(status().isAccepted());
@@ -404,6 +404,84 @@ class AccountExportJobIT extends ExportTestSupport {
         .andExpect(jsonPath("$.jobId").value(done.jobId()))
         .andExpect(jsonPath("$.status").value("done"))
         .andExpect(jsonPath("$.requestedAt").isNotEmpty());
+  }
+
+  // ---- audit de novembre 2026, M-7 : la session pour un compte qui peut se connecter, des liens
+  // d'une heure
+
+  @Test
+  void anAccountThatCanSignInFollowsAndDownloadsOnlyWithItsSession() throws Exception {
+    MvcResult accepted =
+        post("/api/me/export", null, as(doctor)).andExpect(status().isAccepted()).andReturn();
+    String json = accepted.getResponse().getContentAsString();
+    String jobId = JsonPath.read(json, "$.jobId");
+    // Demandé avec une session : l'URL de suivi ne porte aucun jeton.
+    assertThat((String) JsonPath.read(json, "$.statusUrl")).isEqualTo("/api/me/export/" + jobId);
+    JsonNodeLike done =
+        await()
+            .atMost(Duration.ofSeconds(90))
+            .pollInterval(Duration.ofMillis(200))
+            .until(
+                () -> new JsonNodeLike(body(get("/api/me/export/" + jobId, as(doctor)))),
+                n -> "done".equals(n.str("status")) || "failed".equals(n.str("status")));
+    assertThat(done.str("status")).isEqualTo("done");
+    String downloadUrl = done.str("downloadUrl");
+    String token = jobs.statusToken(UUID.fromString(jobId), doctor);
+    String byToken = "/api/me/export/" + jobId + "?token=" + token;
+
+    // Sans session (déconnexion, mot de passe changé, sessions révoquées) : ni suivi ni fichier,
+    // même avec le bon jeton et le bon lien signé.
+    get(byToken, null)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("EXPORT_NOT_FOUND"));
+    get(downloadUrl, null)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("SIGNED_URL_INVALID"));
+    // La session d'un autre praticien ne vaut pas mieux.
+    UUID other = account("Dr Autre", "approved");
+    get(byToken, as(other)).andExpect(status().isNotFound());
+    get(downloadUrl, as(other)).andExpect(status().isForbidden());
+
+    get(downloadUrl, as(doctor)).andExpect(status().isOk());
+
+    // Le même compte une fois suspendu n'a plus de session : le jeton et le lien suffisent.
+    suspend();
+    get(byToken, null).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("done"));
+    get(downloadUrl, null).andExpect(status().isOk());
+  }
+
+  @Test
+  void aDownloadLinkLastsOneHourAndTheStatusGivesAFreshOne() throws Exception {
+    Done done = suspendedExportDone();
+    String first = done.status().str("downloadUrl");
+    long firstExp = Long.parseLong(first.substring(first.indexOf("exp=") + 4, first.indexOf("&")));
+    assertThat(firstExp - clock.instant().getEpochSecond()).isBetween(3500L, 3600L);
+
+    clock.advance(Duration.ofMinutes(59));
+    get(first, null).andExpect(status().isOk());
+
+    // Passé une heure, le lien ne sert plus, mais le fichier est toujours conservé.
+    clock.advance(Duration.ofMinutes(2));
+    get(first, null)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("SIGNED_URL_INVALID"));
+    String fresh =
+        JsonPath.read(
+            body(get(done.statusUrl(), null).andExpect(status().isOk())), "$.downloadUrl");
+    assertThat(fresh).isNotEqualTo(first);
+    get(fresh, null).andExpect(status().isOk());
+
+    // Près de l'échéance du fichier, le lien ne la dépasse jamais.
+    clock.advance(Duration.ofDays(7).minusMinutes(90));
+    String last =
+        JsonPath.read(
+            body(get(done.statusUrl(), null).andExpect(status().isOk())), "$.downloadUrl");
+    long lastExp = Long.parseLong(last.substring(last.indexOf("exp=") + 4, last.indexOf("&")));
+    long fileExpiry =
+        Instant.parse(JsonPath.read(body(get(done.statusUrl(), null)), "$.expiresAt").toString())
+            .getEpochSecond();
+    assertThat(lastExp).isEqualTo(fileExpiry);
+    get(last, null).andExpect(status().isOk());
   }
 
   // ---- 5. URL signée, expiration, purge

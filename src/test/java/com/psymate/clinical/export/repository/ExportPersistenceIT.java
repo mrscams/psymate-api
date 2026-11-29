@@ -292,7 +292,7 @@ class ExportPersistenceIT extends ExportTestSupport {
     Callable<Object> request =
         () -> {
           try {
-            return service.request(doctor, texts);
+            return service.request(doctor, false, texts);
           } catch (ProblemException e) {
             return e;
           }

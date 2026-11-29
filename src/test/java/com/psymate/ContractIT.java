@@ -107,8 +107,10 @@ class ContractIT {
     // Profil 360 (M13-02) ; 0.15.0 = prise de rendez-vous en ligne (M14, premier pas M14-04 :
     // origin, guest.email, GET /api/agenda/requests) ; 0.16.0 = version arabe (M16, premier pas
     // M16-02 : locale = ar dans les préférences et la demande de rendez-vous en ligne) ; 0.17.0 =
-    // facturation (M15, premier pas M15-05 : prestations et profil de facturation du patient).
-    assertThat(contractVersion).isEqualTo("0.17.0");
+    // facturation (M15, premier pas M15-05 : prestations et profil de facturation du patient) ;
+    // 0.17.1 = audit de novembre 2026, H-1 : le lien de confirmation n'ouvre une session que dans
+    // le navigateur de l'inscription (cookie PSYMATE_REGISTRATION).
+    assertThat(contractVersion).isEqualTo("0.17.1");
     assertThat(info.get("title")).isEqualTo("PsyMate API");
   }
 

@@ -10,7 +10,7 @@ Faire franchir l'unique étape bloquante après l'inscription : tant que l'e-mai
 ## Route & module
 - Routes : `/confirmer-email` (état « en attente », affiché après l'inscription et à chaque connexion d'un compte `email_pending`) ; `/confirmer-email/{token}` (traitement du lien) ; `/confirmer-email/expire` (état « expiré »).
 - API :
-  - `POST /api/auth/email/confirm` `{ token }` → `204` + session ouverte → redirection vers `/patients` (liste vide, écran 1). Token : 32 octets aléatoires, haché en base, **24 h**, usage unique.
+  - `POST /api/auth/email/confirm` `{ token }` → `204` ; session ouverte seulement dans le navigateur qui s'est inscrit (cookie `PSYMATE_REGISTRATION` posé par `POST /api/auth/register`, G Q103) → redirection vers `/patients` (liste vide, écran 1) ; ailleurs, `204` sans session → page de connexion. Token : 32 octets aléatoires, haché en base, **24 h**, usage unique.
   - `POST /api/auth/email/resend` `{ email }` → toujours `202` (ne révèle pas l'existence d'un compte) ; limite 1 / minute / compte, 5 / jour ; chaque renvoi invalide le précédent.
   - `POST /api/auth/email/change` **sans session** `{ email, password, newEmail }` (compte `email_pending`) → toujours `202` ; nouveau lien à la nouvelle adresse, ancien invalidé ; mots de passe faux comptés dans le verrou e-mail + IP du login (`423`).
   - Compte déjà confirmé (`docs_pending`, `under_review`, `needs_more`, `approved`) : la même route, **avec session**, `{ newEmail, password }` → `202`, lien de 24 h envoyé à la **nouvelle** adresse ; l'adresse ne bascule qu'à `POST /api/auth/email/confirm`, qui révoque les autres sessions et prévient l'ancienne adresse (M10-04, G Q49, fiche 18).
@@ -26,7 +26,7 @@ Deux cartes (520 px) sur fond `#EEF1F6`, bandeau public de la fiche 00 (la page 
 
 ## Interactions
 - Compte à rebours de 60 s après chaque renvoi ; bouton désactivé pendant ce temps (`aria-disabled` + texte).
-- Lien ouvert dans un autre navigateur que celui de l'inscription : la confirmation fonctionne et **ouvre une session** dans ce navigateur (pas de redemande de mot de passe) ; l'événement est journalisé.
+- Lien ouvert dans un autre navigateur que celui de l'inscription : la confirmation fonctionne mais **n'ouvre pas de session** ; le praticien se connecte avec son mot de passe (ou le réinitialise s'il ne l'a pas choisi) ; l'événement est journalisé. Révisé le 29 novembre 2026 (G Q103) : ouvrir une session à quiconque suit le lien donnait le compte à celui qui avait inscrit l'adresse d'un tiers avec son propre mot de passe.
 - Token expiré, déjà utilisé, inconnu ou remplacé → `410 TOKEN_INVALID_OR_EXPIRED`, seul code du contrat → même page « expiré », même texte.
 - « Corriger l'e-mail » → formulaire en place (mot de passe + nouvelle adresse) ; `202` dans tous les cas → « Si le mot de passe est correct, un nouveau lien est parti à … ».
 - Si une session existe : polling discret (`GET /api/auth/session` toutes les 10 s, max 30 min) ; si l'e-mail est confirmé dans un autre onglet, cette page redirige d'elle-même.
@@ -41,7 +41,7 @@ Deux cartes (520 px) sur fond `#EEF1F6`, bandeau public de la fiche 00 (la page 
 
 ## Critères d'acceptation
 - [ ] Compte `email_pending` : `GET /api/patients` → `403 EMAIL_NOT_CONFIRMED` ; le client affiche l'écran 25 ; après confirmation, `/patients` répond `200`.
-- [ ] Token valide → `204`, session ouverte, statut `docs_pending`, redirection vers la liste des patients avec bandeau « Déposez vos justificatifs quand vous voulez ».
+- [ ] Token valide → `204`, statut `docs_pending` ; dans le navigateur de l'inscription, session ouverte et redirection vers la liste des patients avec bandeau « Déposez vos justificatifs quand vous voulez ».
 - [ ] Token de plus de 24 h ou déjà consommé → page « expiré », aucune session créée.
 - [ ] Deux renvois en moins d'une minute → le second répond `202` sans envoyer d'e-mail (contrat : rien ne distingue un refus silencieux), bouton désactivé côté client.
 - [ ] `resend` sur un e-mail inconnu → `202`, aucun e-mail envoyé, même temps de réponse ± 50 ms (anti-énumération).

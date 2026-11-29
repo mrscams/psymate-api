@@ -268,15 +268,15 @@ class MeSecurityIT extends AbstractLoginIT {
   @Test
   void aSessionOpenedByEmailConfirmationReadsTheLastLoginBeforeIt() throws Exception {
     String email = newEmail();
-    assertThat(
-            post(
-                    "/api/auth/register",
-                    RegistrationFixtures.payload(email, PASSWORD, "psychologist"),
-                    null,
-                    IP_SECURITY)
-                .getResponse()
-                .getStatus())
-        .isEqualTo(201);
+    MvcResult registered =
+        post(
+            "/api/auth/register",
+            RegistrationFixtures.payload(email, PASSWORD, "psychologist"),
+            null,
+            IP_SECURITY);
+    assertThat(registered.getResponse().getStatus()).isEqualTo(201);
+    // Le lien n'ouvre une session que dans le navigateur de l'inscription (audit 2026-11, H-1).
+    Cookie browser = registered.getResponse().getCookie("PSYMATE_REGISTRATION");
     String token = mails.confirmationToken(email);
     // Connexion antérieure (le compte ne peut pas se connecter avant la confirmation : événement
     // posé directement). La confirmation ouvre une session sans écrire de login_ok.
@@ -289,7 +289,8 @@ class MeSecurityIT extends AbstractLoginIT {
         OffsetDateTime.ofInstant(clock.instant().minus(Duration.ofDays(2)), ZoneOffset.UTC));
     clock.advance(Duration.ofMinutes(1));
 
-    MvcResult confirm = post("/api/auth/email/confirm", Map.of("token", token), null, IP_SECURITY);
+    MvcResult confirm =
+        post("/api/auth/email/confirm", Map.of("token", token), browser, IP_SECURITY);
     assertThat(confirm.getResponse().getStatus()).isEqualTo(204);
 
     JsonNode lastLogin = security(confirm.getResponse().getCookie("SESSION")).path("lastLogin");

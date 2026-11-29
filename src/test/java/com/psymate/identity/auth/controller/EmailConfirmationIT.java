@@ -73,7 +73,13 @@ class EmailConfirmationIT {
     return mvc.perform(req).andReturn();
   }
 
-  private String registerAndGetToken(String email) throws Exception {
+  /** Cookie posé par l'inscription : il marque le navigateur qui s'est inscrit (audit H-1). */
+  private static final String REGISTRATION = "PSYMATE_REGISTRATION";
+
+  /** Une inscription : le jeton reçu par e-mail et le cookie du navigateur qui s'est inscrit. */
+  private record Registered(String token, Cookie browser) {}
+
+  private Registered register(String email) throws Exception {
     MvcResult r =
         postJson(
             "/api/auth/register",
@@ -82,7 +88,18 @@ class EmailConfirmationIT {
     assertThat(r.getResponse().getStatus()).isEqualTo(201);
     String token = mails.confirmationToken(email);
     assertThat(token).isNotNull();
-    return token;
+    Cookie browser = r.getResponse().getCookie(REGISTRATION);
+    assertThat(browser).isNotNull();
+    return new Registered(token, browser);
+  }
+
+  private String registerAndGetToken(String email) throws Exception {
+    return register(email).token();
+  }
+
+  /** Suit le lien dans le navigateur qui porte ce cookie d'inscription (null : un autre). */
+  private MvcResult follow(String token, Cookie browser) throws Exception {
+    return postJson("/api/auth/email/confirm", Map.of("token", token), browser);
   }
 
   /**
@@ -142,7 +159,7 @@ class EmailConfirmationIT {
   @Test
   void protectedRouteIs403BeforeConfirmationAnd200After() throws Exception {
     String email = newEmail();
-    String token = registerAndGetToken(email);
+    Registered registered = register(email);
     Cookie pending = login(email);
 
     MvcResult denied = mvc.perform(get(PROTECTED).cookie(pending)).andReturn();
@@ -155,7 +172,7 @@ class EmailConfirmationIT {
             mvc.perform(get("/api/auth/me").cookie(pending)).andReturn().getResponse().getStatus())
         .isEqualTo(200);
 
-    MvcResult confirmed = postJson("/api/auth/email/confirm", Map.of("token", token), null);
+    MvcResult confirmed = follow(registered.token(), registered.browser());
     assertThat(confirmed.getResponse().getStatus()).isEqualTo(204);
     Cookie opened = confirmed.getResponse().getCookie("SESSION");
     assertThat(opened).isNotNull();
@@ -166,12 +183,14 @@ class EmailConfirmationIT {
   @Test
   void validTokenOpensSessionMovesToDocsPendingAndIsJournalled() throws Exception {
     String email = newEmail();
-    String token = registerAndGetToken(email);
+    Registered registered = register(email);
 
-    MvcResult r = postJson("/api/auth/email/confirm", Map.of("token", token), null);
+    MvcResult r = follow(registered.token(), registered.browser());
     assertThat(r.getResponse().getStatus()).isEqualTo(204);
-    String setCookie = r.getResponse().getHeader("Set-Cookie");
-    assertThat(setCookie).contains("SESSION=").contains("HttpOnly");
+    assertThat(r.getResponse().getHeaders("Set-Cookie"))
+        .anySatisfy(c -> assertThat(c).startsWith("SESSION=").contains("HttpOnly"))
+        // Le cookie d'inscription a servi : il est effacé.
+        .anySatisfy(c -> assertThat(c).startsWith(REGISTRATION + "=;").contains("Max-Age=0"));
 
     Map<String, Object> row =
         jdbc.queryForMap(
@@ -196,6 +215,90 @@ class EmailConfirmationIT {
     assertThat(body.path("verificationStatus").asString()).isEqualTo("docs_pending");
     assertThat(body.path("emailConfirmed").asBoolean()).isTrue();
     assertThat(body.path("email").asString()).isEqualTo(email);
+  }
+
+  // ---- audit de novembre 2026, H-1 : le lien n'ouvre une session que dans le navigateur qui
+  // s'est inscrit ; celui qui inscrit l'adresse d'un tiers ne récupère pas le compte par ce lien
+
+  @Test
+  void registrationSetsAnHttpOnlyCookieScopedToTheAuthRoutes() throws Exception {
+    MvcResult r =
+        postJson(
+            "/api/auth/register",
+            RegistrationFixtures.payload(newEmail(), PASSWORD, "psychologist"),
+            null);
+
+    assertThat(r.getResponse().getHeaders("Set-Cookie"))
+        .singleElement()
+        .satisfies(
+            c ->
+                assertThat(c)
+                    .startsWith(REGISTRATION + "=")
+                    .contains("HttpOnly")
+                    .contains("Secure")
+                    .contains("SameSite=Lax")
+                    .contains("Path=/api/auth")
+                    .contains("Max-Age=604800"));
+    // Aucune session à l'inscription.
+    assertThat(r.getResponse().getCookie("SESSION")).isNull();
+  }
+
+  @Test
+  void followingTheLinkInAnotherBrowserConfirmsTheAddressWithoutOpeningASession() throws Exception {
+    // Quelqu'un inscrit l'adresse d'un tiers avec un mot de passe de son choix...
+    String email = newEmail();
+    Registered byAStranger = register(email);
+
+    // ... le tiers suit le lien reçu, dans son propre navigateur.
+    MvcResult r = follow(byAStranger.token(), null);
+
+    assertThat(r.getResponse().getStatus()).isEqualTo(204);
+    assertThat(r.getResponse().getHeaders("Set-Cookie")).isEmpty();
+    assertThat(r.getResponse().getCookie("SESSION")).isNull();
+    // L'adresse est bien confirmée : le titulaire se connecte, ou réinitialise le mot de passe.
+    assertThat(status(email)).isEqualTo("docs_pending");
+    MvcResult login =
+        postJson(
+            "/api/auth/login",
+            Map.of("email", email, "password", PASSWORD, "rememberMe", false),
+            null);
+    assertThat(login.getResponse().getStatus()).isEqualTo(200);
+  }
+
+  @Test
+  void theRegistrationCookieOfAnotherAccountOpensNoSession() throws Exception {
+    Registered mine = register(newEmail());
+    String otherEmail = newEmail();
+    Registered other = register(otherEmail);
+
+    MvcResult r = follow(other.token(), mine.browser());
+
+    assertThat(r.getResponse().getStatus()).isEqualTo(204);
+    assertThat(r.getResponse().getCookie("SESSION")).isNull();
+    assertThat(status(otherEmail)).isEqualTo("docs_pending");
+  }
+
+  @Test
+  void registeringAnAddressThatAlreadyExistsGivesACookieThatOpensNothing() throws Exception {
+    String email = newEmail();
+    Registered first = register(email);
+
+    // Seconde inscription de la même adresse : même réponse, un cookie de même forme.
+    MvcResult again =
+        postJson(
+            "/api/auth/register",
+            RegistrationFixtures.payload(email, PASSWORD, "psychologist"),
+            null);
+    assertThat(again.getResponse().getStatus()).isEqualTo(201);
+    Cookie decoy = again.getResponse().getCookie(REGISTRATION);
+    assertThat(decoy).isNotNull();
+    assertThat(decoy.getValue()).hasSameSizeAs(first.browser().getValue());
+    assertThat(decoy.getValue()).isNotEqualTo(first.browser().getValue());
+
+    MvcResult r = follow(first.token(), decoy);
+
+    assertThat(r.getResponse().getStatus()).isEqualTo(204);
+    assertThat(r.getResponse().getCookie("SESSION")).isNull();
   }
 
   @Test

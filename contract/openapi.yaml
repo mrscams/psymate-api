@@ -7427,7 +7427,7 @@ info:
 
     **Version du contrat** : `info.version` est incrémentée à chaque changement du contrat et un tag `contract-vX.Y.Z` est posé. Les tags regroupent les opérations par contrôleur, dans l'ordre d'usage : identité, dossier clinique, exploration, annuaire, administration.
   title: PsyMate API
-  version: 0.17.0
+  version: 0.17.1
 openapi: 3.1.0
 paths:
   /api/admin/appeals:
@@ -9352,7 +9352,7 @@ paths:
       - Authentification
   /api/auth/email/confirm:
     post:
-      description: 'Public. Consomme le jeton reçu par e-mail (usage unique, valable 24 h). Jeton d''inscription : le compte passe de email_pending à docs_pending, la confirmation est journalisée et une session est ouverte (cookie SESSION HttpOnly posé dans la réponse, 12 h d''inactivité). Jeton de changement d''adresse (POST /api/auth/email/change) : l''adresse de connexion bascule vers la nouvelle (l''ancienne ne permet plus de se connecter), email_changed est journalisé, les sessions du compte sont révoquées sauf celle qui porte l''appel si elle appartient à ce compte (aucune session n''est ouverte), et l''ancienne adresse reçoit un e-mail d''information. Un jeton déjà utilisé, expiré, inconnu ou remplacé par un renvoi donne 410.'
+      description: 'Public. Consomme le jeton reçu par e-mail (usage unique, valable 24 h). Jeton d''inscription : le compte passe de email_pending à docs_pending et la confirmation est journalisée. Une session n''est ouverte (cookie SESSION HttpOnly posé dans la réponse, 12 h d''inactivité) que si la requête porte le cookie PSYMATE_REGISTRATION posé par l''inscription de ce compte, c''est-à-dire dans le navigateur qui s''est inscrit ; dans un autre navigateur l''adresse est confirmée sans session, et le praticien se connecte avec son mot de passe. Celui qui suit le lien n''est ainsi jamais connecté à un compte dont un autre a choisi le mot de passe. Jeton de changement d''adresse (POST /api/auth/email/change) : l''adresse de connexion bascule vers la nouvelle (l''ancienne ne permet plus de se connecter), email_changed est journalisé, les sessions du compte sont révoquées sauf celle qui porte l''appel si elle appartient à ce compte (aucune session n''est ouverte), et l''ancienne adresse reçoit un e-mail d''information. Un jeton déjà utilisé, expiré, inconnu ou remplacé par un renvoi donne 410.'
       operationId: confirmEmail
       requestBody:
         content:
@@ -9362,10 +9362,10 @@ paths:
         required: true
       responses:
         '204':
-          description: Adresse confirmée ; pour une inscription, session ouverte (cookie SESSION), pour un changement d'adresse aucune session n'est ouverte.
+          description: Adresse confirmée ; pour une inscription suivie dans le navigateur qui s'est inscrit, session ouverte (cookie SESSION) ; dans un autre navigateur, ou pour un changement d'adresse, aucune session n'est ouverte.
           headers:
             Set-Cookie:
-              description: Cookie de session SESSION (HttpOnly, Secure, SameSite=Lax), à renvoyer sur les appels suivants ; seulement pour un jeton d'inscription.
+              description: Cookie de session SESSION (HttpOnly, Secure, SameSite=Lax), à renvoyer sur les appels suivants ; seulement pour un jeton d'inscription présenté avec le cookie PSYMATE_REGISTRATION de ce compte. Ce dernier est effacé dès qu'il a été présenté.
               style: simple
         '410':
           content:
@@ -9610,7 +9610,7 @@ paths:
       - Authentification
   /api/auth/register:
     post:
-      description: 'Public, sans session. Crée un compte au statut email_pending et envoie un e-mail de confirmation (lien valable 24 h) ; la réponse est identique que l''adresse soit déjà inscrite ou non (anti-énumération : dans ce cas l''adresse reçoit un e-mail « compte existant »). Aucune session n''est ouverte : confirmer l''adresse via POST /api/auth/email/confirm. Les consentements CGU et confidentialité (consents) sont obligatoires et consignés. Langue des e-mails : en-tête Accept-Language (anglais si préféré, français sinon).'
+      description: 'Public, sans session. Crée un compte au statut email_pending et envoie un e-mail de confirmation (lien valable 24 h) ; la réponse est identique que l''adresse soit déjà inscrite ou non (anti-énumération : dans ce cas l''adresse reçoit un e-mail « compte existant »). Aucune session n''est ouverte : confirmer l''adresse via POST /api/auth/email/confirm. La réponse pose le cookie PSYMATE_REGISTRATION (HttpOnly, 7 jours), qui marque le navigateur de l''inscription : le lien de confirmation n''ouvre une session que dans ce navigateur. Les consentements CGU et confidentialité (consents) sont obligatoires et consignés. Langue des e-mails : en-tête Accept-Language (anglais si préféré, français sinon).'
       operationId: register
       parameters:
       - description: 'Langue des e-mails envoyés : en si la langue préférée est l''anglais, fr sinon (ou si l''en-tête est absent).'
@@ -9633,6 +9633,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/RegisterResponse'
           description: 'Inscription enregistrée (ou adresse déjà connue : réponse identique), e-mail envoyé.'
+          headers:
+            Set-Cookie:
+              description: 'Cookie PSYMATE_REGISTRATION (HttpOnly, Secure, SameSite=Lax, Path=/api/auth, 7 jours) : marque le navigateur de l''inscription, relu par POST /api/auth/email/confirm. Posé aussi quand l''adresse est déjà connue, avec une valeur sans effet.'
+              style: simple
         '422':
           content:
             application/problem+json:

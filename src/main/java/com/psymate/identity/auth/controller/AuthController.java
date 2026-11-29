@@ -23,6 +23,7 @@ import com.psymate.identity.auth.model.PractitionerRow;
 import com.psymate.identity.auth.model.UserAgents;
 import com.psymate.identity.auth.service.AuthService;
 import com.psymate.identity.auth.service.LoginService;
+import com.psymate.identity.auth.service.RegistrationBrowserProof;
 import com.psymate.identity.model.SessionAttributes;
 import com.psymate.shared.i18n.ServedLanguage;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,6 +34,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -64,6 +66,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.WebUtils;
 
 @Tag(
     name = "Authentification",
@@ -78,6 +81,7 @@ class AuthController {
 
   private final AuthService service;
   private final LoginService loginService;
+  private final RegistrationBrowserProof registrationProof;
   private final SecurityContextRepository securityContextRepository;
   private final SecurityContextHolderStrategy strategy =
       SecurityContextHolder.getContextHolderStrategy();
@@ -88,12 +92,14 @@ class AuthController {
   AuthController(
       AuthService service,
       LoginService loginService,
+      RegistrationBrowserProof registrationProof,
       SecurityContextRepository securityContextRepository,
       Clock clock,
       @Value("${app.auth.session-default}") Duration sessionDefault,
       @Value("${app.auth.session-remember-me}") Duration sessionRememberMe) {
     this.service = service;
     this.loginService = loginService;
+    this.registrationProof = registrationProof;
     this.securityContextRepository = securityContextRepository;
     this.sessionDefault = sessionDefault;
     this.sessionRememberMe = sessionRememberMe;
@@ -109,7 +115,10 @@ class AuthController {
           confirmation (lien valable 24 h) ; la réponse est identique que l'adresse soit déjà \
           inscrite ou non (anti-énumération : dans ce cas l'adresse reçoit un e-mail « compte \
           existant »). Aucune session n'est ouverte : confirmer l'adresse via \
-          POST /api/auth/email/confirm. Les consentements CGU et confidentialité (consents) sont \
+          POST /api/auth/email/confirm. La réponse pose le cookie PSYMATE_REGISTRATION (HttpOnly, \
+          7 jours), qui marque le navigateur de l'inscription : le lien de confirmation n'ouvre \
+          une session que dans ce navigateur. Les consentements CGU et confidentialité \
+          (consents) sont \
           obligatoires et consignés. Langue des e-mails : en-tête Accept-Language (anglais si \
           préféré, français sinon).\
           """)
@@ -117,7 +126,15 @@ class AuthController {
     @ApiResponse(
         responseCode = "201",
         description =
-            "Inscription enregistrée (ou adresse déjà connue : réponse identique), e-mail envoyé."),
+            "Inscription enregistrée (ou adresse déjà connue : réponse identique), e-mail envoyé.",
+        headers =
+            @Header(
+                name = "Set-Cookie",
+                description =
+                    "Cookie PSYMATE_REGISTRATION (HttpOnly, Secure, SameSite=Lax, Path=/api/auth,"
+                        + " 7 jours) : marque le navigateur de l'inscription, relu par"
+                        + " POST /api/auth/email/confirm. Posé aussi quand l'adresse est déjà"
+                        + " connue, avec une valeur sans effet.")),
     @ApiResponse(
         responseCode = "422",
         description =
@@ -144,8 +161,11 @@ class AuthController {
           @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false)
           String acceptLanguage,
       HttpServletRequest request) {
-    service.register(r, preferredLocale(acceptLanguage), request.getRemoteAddr());
-    return ResponseEntity.status(HttpStatus.CREATED).body(new RegisterResponse(REGISTER_STATUS));
+    UUID subject = service.register(r, preferredLocale(acceptLanguage), request.getRemoteAddr());
+    // Le lien de confirmation n'ouvrira une session que dans ce navigateur (audit 2026-11, H-1).
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .header(HttpHeaders.SET_COOKIE, registrationProof.issue(subject).toString())
+        .body(new RegisterResponse(REGISTER_STATUS));
   }
 
   /** Alias déprécié de /register, même contrat. */
@@ -199,9 +219,14 @@ class AuthController {
       description =
           """
           Public. Consomme le jeton reçu par e-mail (usage unique, valable 24 h). Jeton \
-          d'inscription : le compte passe de email_pending à docs_pending, la confirmation est \
-          journalisée et une session est ouverte (cookie SESSION HttpOnly posé dans la réponse, \
-          12 h d'inactivité). Jeton de changement d'adresse (POST /api/auth/email/change) : \
+          d'inscription : le compte passe de email_pending à docs_pending et la confirmation est \
+          journalisée. Une session n'est ouverte (cookie SESSION HttpOnly posé dans la réponse, \
+          12 h d'inactivité) que si la requête porte le cookie PSYMATE_REGISTRATION posé par \
+          l'inscription de ce compte, c'est-à-dire dans le navigateur qui s'est inscrit ; dans un \
+          autre navigateur l'adresse est confirmée sans session, et le praticien se connecte \
+          avec son mot de passe. Celui qui suit le lien n'est ainsi jamais connecté à un compte \
+          dont un autre a choisi le mot de passe. Jeton de changement d'adresse \
+          (POST /api/auth/email/change) : \
           l'adresse de connexion bascule vers la nouvelle (l'ancienne ne permet plus de se \
           connecter), email_changed est journalisé, les sessions du compte sont révoquées sauf \
           celle qui porte l'appel si elle appartient à ce compte (aucune session n'est ouverte), \
@@ -212,14 +237,17 @@ class AuthController {
     @ApiResponse(
         responseCode = "204",
         description =
-            "Adresse confirmée ; pour une inscription, session ouverte (cookie SESSION), pour un"
-                + " changement d'adresse aucune session n'est ouverte.",
+            "Adresse confirmée ; pour une inscription suivie dans le navigateur qui s'est inscrit,"
+                + " session ouverte (cookie SESSION) ; dans un autre navigateur, ou pour un"
+                + " changement d'adresse, aucune session n'est ouverte.",
         headers =
             @Header(
                 name = "Set-Cookie",
                 description =
                     "Cookie de session SESSION (HttpOnly, Secure, SameSite=Lax), à renvoyer sur"
-                        + " les appels suivants ; seulement pour un jeton d'inscription.")),
+                        + " les appels suivants ; seulement pour un jeton d'inscription présenté"
+                        + " avec le cookie PSYMATE_REGISTRATION de ce compte. Ce dernier est"
+                        + " effacé dès qu'il a été présenté.")),
     @ApiResponse(
         responseCode = "410",
         description = "TOKEN_INVALID_OR_EXPIRED : jeton inconnu, déjà utilisé, expiré ou remplacé.",
@@ -260,6 +288,16 @@ class AuthController {
       return ResponseEntity.noContent().build();
     }
     PractitionerRow row = ((AuthService.Confirmation.AccountConfirmed) outcome).practitioner();
+    // Audit 2026-11, H-1 : seule l'inscription a fixé le mot de passe du compte. Une session n'est
+    // donc ouverte que dans le navigateur qui s'est inscrit ; ailleurs l'adresse est confirmée et
+    // le praticien se connecte (ou réinitialise un mot de passe qu'il n'a pas choisi).
+    Cookie proof = WebUtils.getCookie(request, RegistrationBrowserProof.COOKIE);
+    if (proof != null) {
+      response.addHeader(HttpHeaders.SET_COOKIE, registrationProof.clear().toString());
+    }
+    if (proof == null || !registrationProof.matches(row.id(), proof.getValue())) {
+      return ResponseEntity.noContent().build();
+    }
     List<GrantedAuthority> authorities =
         List.of(new SimpleGrantedAuthority("ROLE_" + row.role().toUpperCase(Locale.ROOT)));
     startSession(

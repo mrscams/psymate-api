@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-29T17:53:11.456Z",
+  "task": "PROJET",
+  "agent": "claude",
+  "status": "merged",
+  "summary": "PR 130 fusionnée : constats moyens de l'audit (M-2 à M-8)",
+  "notes": "CI verte sur le dernier commit (5 contrôles sur 5). Contrat 0.17.2, G Q105 à Q109. Restent ouverts : M-9 et L-1 à L-18 ; décisions à prendre listées dans la PR (mot de passe pour l'export, destinataire des factures, plafond par compte des essais de connexion, profil de production)",
+  "next": "Tag contract-v0.17.2 à poser si voulu ; psymate-web : message de confirmation dans un autre navigateur, code ACCOUNT_NOT_APPROVED, réponses 429",
+  "pr": "https://github.com/mrscams/psymate-api/pull/130",
+  "branch": "main",
+  "checkout": "psymate-api"
+}

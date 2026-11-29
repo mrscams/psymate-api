@@ -194,7 +194,7 @@ Le jalon M16 ajoute l'arabe, de droite à gauche, comme troisième langue de Psy
 
 ## G13. Suites de l'audit de sécurité de novembre 2026
 
-L'audit du 29 novembre 2026 (rapport tenu hors du dépôt) a relevé deux chemins de prise de compte dans `identity` (H-1 et M-1). L'utilisateur a demandé leur correction le 29 novembre 2026. **La variante retenue pour Q103 (cookie d'inscription plutôt que suppression de toute connexion par le lien) est un choix d'implémentation, non relu par l'utilisateur** : elle garde le parcours de la fiche 25 dans le navigateur de l'inscription et fonctionne sans changement de `psymate-web`. Reste à faire côté web : quand le lien est suivi dans un autre navigateur, la page de confirmation renvoie vers l'accueil sans dire que l'adresse est confirmée et qu'il faut se connecter.
+L'audit du 29 novembre 2026 (rapport tenu hors du dépôt) a relevé deux chemins de prise de compte dans `identity` (H-1 et M-1). L'utilisateur a demandé leur correction le 29 novembre 2026. **La variante retenue pour Q103 (cookie d'inscription plutôt que suppression de toute connexion par le lien) est un choix d'implémentation, non relu par l'utilisateur** : elle garde le parcours de la fiche 25 dans le navigateur de l'inscription et fonctionne sans changement de `psymate-web`. Côté web, fait le 29 novembre 2026 (`psymate-web` #159, contrat `contract-v0.17.2`, G Q82 du web) : quand le lien est suivi dans un autre navigateur, la page de confirmation mène à la connexion, qui affiche « Adresse e-mail confirmée. Connectez-vous pour continuer. » ; le dialogue d'envoi d'une facture affiche le refus `403 ACCOUNT_NOT_APPROVED` (Q107).
 
 | # | Décision |
 | --- | --- |

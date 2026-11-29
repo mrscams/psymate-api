@@ -69,6 +69,12 @@ import tools.jackson.databind.json.JsonMapper;
 @DirtiesContext
 class IdentityAppRoleIT {
 
+  /** Audit de novembre 2026, M-8 : le rôle applicatif ne peut pas réécrire le journal. */
+  @Test
+  void theApplicationRoleCannotRewriteSecurityEvents() {
+    assertThat(securityEvents.currentRoleCanRewriteSecurityEvents()).isFalse();
+  }
+
   private static final String PASSWORD = "Zebre-Tournesol-42";
   private static final String REASON =
       "Plusieurs signalements concordants sur l'exercice du praticien.";

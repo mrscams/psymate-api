@@ -22,4 +22,12 @@ public interface AuditEventNativeQueries {
       String userAgent,
       String detailsJson,
       OffsetDateTime occurredAt);
+
+  /**
+   * Vrai si le rôle PostgreSQL de l'application peut modifier ou supprimer une ligne de {@code
+   * security_event}. Les {@code REVOKE} des migrations rendent cette table, {@code entry_version}
+   * et les autres tables en ajout seul inviolables pour le rôle {@code psymate_app} seulement : un
+   * rôle propriétaire des tables les ignore (audit de novembre 2026, M-8).
+   */
+  boolean currentRoleCanRewriteSecurityEvents();
 }

@@ -60,6 +60,16 @@ import tools.jackson.databind.json.JsonMapper;
 @Import({SharedPostgres.class, SharedMailpit.class})
 class IdentityPersistenceIT {
 
+  /**
+   * Audit de novembre 2026, M-8 : connectée en propriétaire des tables (cas de la base partagée des
+   * tests), l'application pourrait réécrire le journal ; AppendOnlyRoleCheck refuse ce rôle hors
+   * des profils local et test.
+   */
+  @Test
+  void theOwnerRoleIsSeenAsAbleToRewriteSecurityEvents() {
+    assertThat(securityEvents.currentRoleCanRewriteSecurityEvents()).isTrue();
+  }
+
   @Autowired private MockMvc mvc;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private DataSource dataSource;

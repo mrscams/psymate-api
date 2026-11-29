@@ -1,8 +1,10 @@
+# Aucun profil par defaut (audit de novembre 2026, M-8) : lancee sans profil, l API ne demarre pas
+# (ni base, ni cle app.crypto.key, ni secret de reservation), au lieu de tourner en profil local
+# avec les secrets de developpement. En local : ./mvnw spring-boot:run (profil local pose par la
+# propriete spring-boot.run.profiles de pom.xml) ou SPRING_PROFILES_ACTIVE=local.
 spring:
   application:
     name: psymate-api
-  profiles:
-    default: local
   modulith:
     events:
       # Laisse a false : le rejeu au demarrage est fait par EventRepublisher (app.events.*), avec un
@@ -67,7 +69,7 @@ app:
     email: ${APP_SUPPORT_EMAIL:support@example.test}
   contract:
     # Version du contrat OpenAPI publie ; a bumper avant de poser un tag contract-vX.Y.Z.
-    version: 0.17.1
+    version: 0.17.2
   # Profil 360 (M13-02, G Q70) : plafond d informations actives par patient ; au-dela, la creation
   # repond 422 PROFILE_ITEM_LIMIT_REACHED. Abaisse seulement par les tests.
   patients:
@@ -85,10 +87,11 @@ app:
       online-cancelled-retention: P30D
   # Prise de rendez-vous en ligne (M14-06, G Q73, Q79). hash-secret : secret du HMAC-SHA-256 de
   # l adresse du demandeur (booking_request.email_hash, plafond de 3 e-mails par heure et par
-  # adresse). Valeur d exemple non reelle pour le developpement et les tests : a definir par
-  # environnement (APP_BOOKING_HASH_SECRET). verify-ttl : validite du lien de verification.
+  # adresse). A definir par environnement (APP_BOOKING_HASH_SECRET) : sans valeur, l API ne
+  # demarre pas. La valeur d exemple, publique, n existe que dans les profils local et test
+  # (M-8). verify-ttl : validite du lien de verification.
   booking:
-    hash-secret: ${APP_BOOKING_HASH_SECRET:exemple-non-secret-booking-hash-dev-et-tests}
+    hash-secret: ${APP_BOOKING_HASH_SECRET:}
     verify-ttl: PT30M
     # M14-07 (G Q82) : une demande en attente (mode manual) est annulee d office pending-ttl apres
     # la verification, ou au debut du creneau si c est plus tot ; tache toutes les 15 minutes.
@@ -259,6 +262,9 @@ app:
         limit: 1000000
       auth-password-reset-address:
         limit: 1000000
+  booking:
+    # DEV ONLY : valeur d exemple publique, refusee au demarrage hors des profils local et test.
+    hash-secret: ${APP_BOOKING_HASH_SECRET:exemple-non-secret-booking-hash-dev-et-tests}
   mail:
     from: test@gmail.com
   directory:
@@ -309,6 +315,8 @@ app:
     # Le rejeu automatique au demarrage ne touche jamais aux lignes que les tests comptent.
     republish-older-than: 1h
   booking:
+    # Valeur d exemple publique, refusee au demarrage hors des profils local et test.
+    hash-secret: exemple-non-secret-booking-hash-dev-et-tests
     expiry:
       # Desactivee : chaque contexte de test la lancerait toutes les 15 minutes sur la base
       # partagee ; les tests appellent BookingExpiryJob.run() eux-memes (M14-07).

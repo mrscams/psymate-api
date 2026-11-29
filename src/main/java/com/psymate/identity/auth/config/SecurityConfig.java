@@ -5,6 +5,7 @@ import com.psymate.identity.audit.AuditWriter;
 import com.psymate.identity.auth.service.AuthService;
 import com.psymate.identity.auth.service.TwoFactorService;
 import com.psymate.shared.problem.ErrorCode;
+import com.psymate.shared.problem.ProblemMessages;
 import com.psymate.shared.problem.ProblemWriter;
 import com.psymate.shared.problem.Problems;
 import com.psymate.shared.ratelimit.RateLimitFilter;
@@ -20,7 +21,12 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderNotFoundException;
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -50,6 +56,21 @@ class SecurityConfig {
           "auth-email-link",
           "me-appeal",
           "me-export");
+
+  /**
+   * Routes de compte qu'un administrateur garde hors de {@code /api/admin/**} (G Q110) : sa session
+   * ({@code /api/auth/**}), son mot de passe et son adresse, sa double authentification, ses
+   * sessions et ses préférences d'affichage. Rien de clinique, rien de l'annuaire, rien de la
+   * facturation : un administrateur n'est pas un praticien (A10). Les routes ouvertes sans session
+   * (recours, export du compte) restent celles de la liste {@code permitAll}.
+   */
+  static final String[] ADMIN_ACCOUNT_ROUTES = {
+    "/api/auth/**",
+    "/api/me/security",
+    "/api/me/sessions/**",
+    "/api/me/2fa/**",
+    "/api/me/preferences"
+  };
 
   /**
    * Cookie de session HttpOnly, Secure, SameSite=Lax. Défini explicitement : les propriétés
@@ -128,8 +149,17 @@ class SecurityConfig {
                     // décodent) : première garde, doublée par AdminTwoFactorFilter pour la 2FA.
                     .requestMatchers("/api/admin/**")
                     .hasRole("ADMIN")
-                    .requestMatchers("/api/**")
+                    // G Q110 : un administrateur n'est pas un praticien (A10). Hors de
+                    // l'administration, il ne garde que ses routes de compte ; tout le reste
+                    // de l'API lui répond 403 PRACTITIONER_ROLE_REQUIRED, modules à venir compris.
+                    .requestMatchers(ADMIN_ACCOUNT_ROUTES)
                     .authenticated()
+                    .requestMatchers("/api/**")
+                    .access(
+                        AuthorizationManagers.allOf(
+                            AuthenticatedAuthorizationManager.authenticated(),
+                            AuthorizationManagers.not(
+                                AuthorityAuthorizationManager.hasRole("ADMIN"))))
                     .anyRequest()
                     .permitAll())
         .addFilterAfter(new EmailConfirmationFilter(authService, repo), AuthorizationFilter.class)
@@ -151,16 +181,25 @@ class SecurityConfig {
                                     ErrorCode.UNAUTHENTICATED,
                                     "Non authentifié",
                                     "Authentification requise.")))
-                    // Seule règle d'autorisation au-delà d'authenticated() : /api/admin/**.
+                    // Deux règles d'autorisation au-delà d'authenticated() : /api/admin/** pour
+                    // les administrateurs, le reste de l'API pour les praticiens (G Q110).
                     .accessDeniedHandler(
                         (request, response, e) ->
                             ProblemWriter.write(
                                 response,
-                                Problems.of(
-                                    HttpStatus.FORBIDDEN,
-                                    ErrorCode.ADMIN_ROLE_REQUIRED,
-                                    "Accès réservé à l'administration",
-                                    "Cette ressource est réservée aux administrateurs."))));
+                                isAdmin(SecurityContextHolder.getContext().getAuthentication())
+                                    ? Problems.of(
+                                        HttpStatus.FORBIDDEN,
+                                        ErrorCode.PRACTITIONER_ROLE_REQUIRED,
+                                        "Accès réservé aux praticiens",
+                                        ProblemMessages.detail(
+                                            ErrorCode.PRACTITIONER_ROLE_REQUIRED,
+                                            ProblemMessages.localeOf(request)))
+                                    : Problems.of(
+                                        HttpStatus.FORBIDDEN,
+                                        ErrorCode.ADMIN_ROLE_REQUIRED,
+                                        "Accès réservé à l'administration",
+                                        "Cette ressource est réservée aux administrateurs."))));
     // Audit de novembre 2026, M-3 : les routes de compte ouvertes sans session sont limitées par
     // IP avant l'autorisation, donc avant tout hachage de mot de passe ou envoi d'e-mail. Ajoutées
     // après la règle « session » : la position enregistrée pour RateLimitFilter (repère
@@ -169,5 +208,11 @@ class SecurityConfig {
       http.addFilterBefore(rateLimits.forRule(rule), AuthorizationFilter.class);
     }
     return http.build();
+  }
+
+  private static boolean isAdmin(Authentication authentication) {
+    return authentication != null
+        && authentication.getAuthorities().stream()
+            .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
   }
 }

@@ -7417,9 +7417,9 @@ info:
   description: |-
     API de PsyMate, suivi clinique pour psychologues, psychiatres et coachs. Ce document est la seule référence nécessaire pour écrire un client : chaque opération décrit qui peut l'appeler, ce qu'elle attend, ce qu'elle renvoie et chaque erreur à gérer.
 
-    **Authentification.** Session serveur portée par un cookie HttpOnly, Secure, SameSite=Lax, posé par `POST /api/auth/login` (expire après 12 h d'inactivité, 30 j avec rememberMe) ; aucun jeton à envoyer. Sans session valide, toute route répond 401 UNAUTHENTICATED, sauf les routes publiques : inscription, confirmation, renvoi et changement d'e-mail, connexion, changement et réinitialisation du mot de passe, déconnexion, `POST /api/me/appeal`, `/api/me/export*` et `/api/public/**`. Un compte dont l'e-mail n'est pas confirmé reçoit 403 EMAIL_NOT_CONFIRMED hors `/api/auth/*`. Les routes `/api/admin/**` exigent le rôle admin (403 ADMIN_ROLE_REQUIRED) et la double authentification active (403 TWO_FACTOR_REQUIRED). Un compte suspendu n'a pas de session : `POST /api/me/appeal` et `/api/me/export` l'identifient par `{email, password, otp?}` dans le corps (202 `{otpRequired: true}` quand le code 2FA manque).
+    **Authentification.** Session serveur portée par un cookie HttpOnly, Secure, SameSite=Lax, posé par `POST /api/auth/login` (expire après 12 h d'inactivité, 30 j avec rememberMe) ; aucun jeton à envoyer. Sans session valide, toute route répond 401 UNAUTHENTICATED, sauf les routes publiques : inscription, confirmation, renvoi et changement d'e-mail, connexion, changement et réinitialisation du mot de passe, déconnexion, `POST /api/me/appeal`, `/api/me/export*` et `/api/public/**`. Un compte dont l'e-mail n'est pas confirmé reçoit 403 EMAIL_NOT_CONFIRMED hors `/api/auth/*`. Les routes `/api/admin/**` exigent le rôle admin (403 ADMIN_ROLE_REQUIRED) et la double authentification active (403 TWO_FACTOR_REQUIRED). Un compte administrateur n'est pas un praticien : hors `/api/admin/**` et des routes publiques ci-dessus, sa session n'ouvre que `/api/auth/*`, `/api/me/security`, `/api/me/sessions/*`, `/api/me/2fa/*` et `/api/me/preferences` ; toute autre route lui répond 403 PRACTITIONER_ROLE_REQUIRED. Un compte suspendu n'a pas de session : `POST /api/me/appeal` et `/api/me/export` l'identifient par `{email, password, otp?}` dans le corps (202 `{otpRequired: true}` quand le code 2FA manque).
 
-    **Erreurs.** Toujours `application/problem+json` (RFC 9457), schéma `ProblemDetail` : `type`, `title`, `status`, `detail`, `instance`, plus `code` (identifiant stable, à tester en priorité) et, pour les 422 et les 400 de paramètre, `errors[]` `{field, code?, message}` par champ. Codes transverses : 400 MALFORMED_JSON (JSON illisible) ou BAD_REQUEST (paramètre manquant ou mal typé, `errors[]` avec INVALID_FIELD) ; certains modules ont leur propre code 400, indiqué sur chaque opération (MALFORMED_REQUEST pour clinical, linking et admin ; INVALID_BODY et INVALID_PARAMETERS pour directory ; SEARCH_BAD_REQUEST ; OVERVIEW_BAD_REQUEST) ; 401 UNAUTHENTICATED ; 403 FORBIDDEN / EMAIL_NOT_CONFIRMED / ADMIN_ROLE_REQUIRED / TWO_FACTOR_REQUIRED ; 404 NOT_FOUND (route inconnue) ; 405 METHOD_NOT_ALLOWED ; 406 NOT_ACCEPTABLE ; 413 UPLOAD_TOO_LARGE (plafond multipart global) ; 415 UNSUPPORTED_MEDIA_TYPE ; 422 VALIDATION_FAILED ; 429 RATE_LIMITED ; 500 INTERNAL_ERROR (détail générique, jamais le message interne). Les codes métier (PATIENT_ARCHIVED, LINK_EXISTS, SESSION_REQUIRED…) sont listés sur chaque opération. Les textes `detail` et `message` sont en français par défaut et en anglais avec `Accept-Language: en` pour la plupart des erreurs (quelques messages métier restent en français) ; `title` n'est pas fiable pour l'affichage : tester `code`.
+    **Erreurs.** Toujours `application/problem+json` (RFC 9457), schéma `ProblemDetail` : `type`, `title`, `status`, `detail`, `instance`, plus `code` (identifiant stable, à tester en priorité) et, pour les 422 et les 400 de paramètre, `errors[]` `{field, code?, message}` par champ. Codes transverses : 400 MALFORMED_JSON (JSON illisible) ou BAD_REQUEST (paramètre manquant ou mal typé, `errors[]` avec INVALID_FIELD) ; certains modules ont leur propre code 400, indiqué sur chaque opération (MALFORMED_REQUEST pour clinical, linking et admin ; INVALID_BODY et INVALID_PARAMETERS pour directory ; SEARCH_BAD_REQUEST ; OVERVIEW_BAD_REQUEST) ; 401 UNAUTHENTICATED ; 403 FORBIDDEN / EMAIL_NOT_CONFIRMED / ADMIN_ROLE_REQUIRED / TWO_FACTOR_REQUIRED / PRACTITIONER_ROLE_REQUIRED ; 404 NOT_FOUND (route inconnue) ; 405 METHOD_NOT_ALLOWED ; 406 NOT_ACCEPTABLE ; 413 UPLOAD_TOO_LARGE (plafond multipart global) ; 415 UNSUPPORTED_MEDIA_TYPE ; 422 VALIDATION_FAILED ; 429 RATE_LIMITED ; 500 INTERNAL_ERROR (détail générique, jamais le message interne). Les codes métier (PATIENT_ARCHIVED, LINK_EXISTS, SESSION_REQUIRED…) sont listés sur chaque opération. Les textes `detail` et `message` sont en français par défaut et en anglais avec `Accept-Language: en` pour la plupart des erreurs (quelques messages métier restent en français) ; `title` n'est pas fiable pour l'affichage : tester `code`.
 
     **Limites de débit** : 600 requêtes/min par session sur `/api/**` (les requêtes sans session ne sont pas comptées), 60/min par IP sur `/api/public/**`, 5/h par IP sur l'envoi de contact. Au-delà : 429 RATE_LIMITED avec l'en-tête `Retry-After` (secondes) et le champ `retryAfterSeconds` ; les 423 d'authentification (verrou après échecs) portent les mêmes.
 
@@ -7427,7 +7427,7 @@ info:
 
     **Version du contrat** : `info.version` est incrémentée à chaque changement du contrat et un tag `contract-vX.Y.Z` est posé. Les tags regroupent les opérations par contrôleur, dans l'ordre d'usage : identité, dossier clinique, exploration, annuaire, administration.
   title: PsyMate API
-  version: 0.17.2
+  version: 0.17.3
 openapi: 3.1.0
 paths:
   /api/admin/appeals:
@@ -8692,7 +8692,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '422':
           content:
             application/problem+json:
@@ -8767,7 +8767,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '422':
           content:
             application/problem+json:
@@ -8811,7 +8811,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '429':
           content:
             application/problem+json:
@@ -8867,7 +8867,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -8937,7 +8937,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -9002,7 +9002,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -9066,7 +9066,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -9143,7 +9143,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -9219,7 +9219,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -9290,7 +9290,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -9868,7 +9868,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -9918,7 +9918,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '429':
           content:
             application/problem+json:
@@ -9977,7 +9977,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10044,7 +10044,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10105,7 +10105,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10155,7 +10155,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '429':
           content:
             application/problem+json:
@@ -10204,7 +10204,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : l''entrée appartient au dossier d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : l''entrée appartient au dossier d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10262,7 +10262,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : l''entrée appartient au dossier d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : l''entrée appartient au dossier d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10326,7 +10326,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : l''entrée appartient au dossier d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : l''entrée appartient au dossier d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10393,7 +10393,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : l''entrée appartient à un patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : l''entrée appartient à un patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10461,7 +10461,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : une des deux entrées appartient à un patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : une des deux entrées appartient à un patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10532,7 +10532,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : l''entrée appartient au dossier d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : l''entrée appartient au dossier d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10593,7 +10593,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : l''entrée appartient au dossier d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : l''entrée appartient au dossier d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10695,7 +10695,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10756,7 +10756,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10824,7 +10824,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10888,7 +10888,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -10943,7 +10943,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -11007,7 +11007,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -11071,7 +11071,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -11148,7 +11148,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -11225,7 +11225,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -11296,7 +11296,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -11379,7 +11379,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -11459,7 +11459,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -11538,7 +11538,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'ACCOUNT_NOT_APPROVED : le dossier professionnel du compte n''est pas validé ; rien n''est envoyé (le PDF reste téléchargeable). EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'ACCOUNT_NOT_APPROVED : le dossier professionnel du compte n''est pas validé ; rien n''est envoyé (le PDF reste téléchargeable). EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -11611,7 +11611,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : le lien appartient à un patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : le lien appartient à un patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -11675,7 +11675,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : le lien appartient à un patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : le lien appartient à un patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -12023,7 +12023,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '429':
           content:
             application/problem+json:
@@ -12072,7 +12072,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '422':
           content:
             application/problem+json:
@@ -12127,7 +12127,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -12197,7 +12197,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -12247,7 +12247,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '429':
           content:
             application/problem+json:
@@ -12296,7 +12296,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '409':
           content:
             application/problem+json:
@@ -12354,7 +12354,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PASSWORD_INVALID : le mot de passe ne correspond pas au compte. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PASSWORD_INVALID : le mot de passe ne correspond pas au compte. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '422':
           content:
             application/problem+json:
@@ -12405,7 +12405,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PASSWORD_INVALID : le mot de passe ne correspond pas au compte. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PASSWORD_INVALID : le mot de passe ne correspond pas au compte. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '422':
           content:
             application/problem+json:
@@ -12455,7 +12455,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '409':
           content:
             application/problem+json:
@@ -12514,7 +12514,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -12578,7 +12578,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -12648,7 +12648,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -12962,7 +12962,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -13012,7 +13012,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '409':
           content:
             application/problem+json:
@@ -13067,7 +13067,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '409':
           content:
             application/problem+json:
@@ -13113,7 +13113,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '409':
           content:
             application/problem+json:
@@ -13168,7 +13168,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '409':
           content:
             application/problem+json:
@@ -13226,7 +13226,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '409':
           content:
             application/problem+json:
@@ -13266,7 +13266,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '409':
           content:
             application/problem+json:
@@ -13402,7 +13402,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -13485,7 +13485,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -13558,7 +13558,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'DOCUMENT_FORBIDDEN : le justificatif appartient à un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'DOCUMENT_FORBIDDEN : le justificatif appartient à un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -13616,7 +13616,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'DOCUMENT_FORBIDDEN : le justificatif appartient à un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'DOCUMENT_FORBIDDEN : le justificatif appartient à un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -13703,7 +13703,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'DOCUMENT_FORBIDDEN : le justificatif appartient à un autre praticien ; SIGNED_URL_INVALID : exp ou sig absent, signature incorrecte ou URL expirée. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'DOCUMENT_FORBIDDEN : le justificatif appartient à un autre praticien ; SIGNED_URL_INVALID : exp ou sig absent, signature incorrecte ou URL expirée. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -13762,7 +13762,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'DOCUMENT_FORBIDDEN : le justificatif appartient à un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'DOCUMENT_FORBIDDEN : le justificatif appartient à un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -13812,7 +13812,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -13914,7 +13914,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '422':
           content:
             application/problem+json:
@@ -13963,7 +13963,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '409':
           content:
             application/problem+json:
@@ -14018,7 +14018,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14070,7 +14070,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien (ou d''un autre cabinet). EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien (ou d''un autre cabinet). EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14130,7 +14130,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14220,7 +14220,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14285,7 +14285,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14344,7 +14344,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14408,7 +14408,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14491,7 +14491,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : le patient (ou l''entrée cible d''un lien) appartient à un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : le patient (ou l''entrée cible d''un lien) appartient à un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14576,7 +14576,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14647,7 +14647,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14723,7 +14723,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14832,7 +14832,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14909,7 +14909,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -14986,7 +14986,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -15039,7 +15039,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien (ou d''un autre cabinet). EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien (ou d''un autre cabinet). EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -15109,7 +15109,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -15178,7 +15178,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -15256,7 +15256,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -15321,7 +15321,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -15453,7 +15453,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -15524,7 +15524,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -15589,7 +15589,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -15660,7 +15660,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -15731,7 +15731,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -15878,7 +15878,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -15977,7 +15977,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -16038,7 +16038,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : patient d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -16124,7 +16124,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '422':
           content:
             application/problem+json:
@@ -16206,7 +16206,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '422':
           content:
             application/problem+json:
@@ -16271,7 +16271,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -16337,7 +16337,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -17190,7 +17190,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'PATIENT_FORBIDDEN : la séance appartient au dossier d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'PATIENT_FORBIDDEN : la séance appartient au dossier d''un autre praticien. EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -17248,7 +17248,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '429':
           content:
             application/problem+json:
@@ -17291,7 +17291,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '409':
           content:
             application/problem+json:
@@ -17356,7 +17356,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -17427,7 +17427,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '404':
           content:
             application/problem+json:
@@ -17477,7 +17477,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '429':
           content:
             application/problem+json:
@@ -17517,7 +17517,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '429':
           content:
             application/problem+json:
@@ -17557,7 +17557,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '429':
           content:
             application/problem+json:
@@ -17597,7 +17597,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée.'
+          description: 'EMAIL_NOT_CONFIRMED : adresse e-mail du compte non confirmée. PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.'
         '429':
           content:
             application/problem+json:

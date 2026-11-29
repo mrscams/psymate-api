@@ -13,6 +13,10 @@ public final class ErrorCode {
   public static final String UNAUTHENTICATED = "UNAUTHENTICATED";
   public static final String FORBIDDEN = "FORBIDDEN";
   public static final String ADMIN_ROLE_REQUIRED = "ADMIN_ROLE_REQUIRED";
+
+  /** Route de praticien demandée par un compte administrateur (G Q110). */
+  public static final String PRACTITIONER_ROLE_REQUIRED = "PRACTITIONER_ROLE_REQUIRED";
+
   public static final String NOT_FOUND = "NOT_FOUND";
   public static final String METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED";
   public static final String NOT_ACCEPTABLE = "NOT_ACCEPTABLE";

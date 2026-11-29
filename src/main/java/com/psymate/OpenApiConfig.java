@@ -105,6 +105,10 @@ class OpenApiConfig {
       `/api/me/export*` et `/api/public/**`. Un compte dont l'e-mail n'est pas confirmé reçoit 403 \
       EMAIL_NOT_CONFIRMED hors `/api/auth/*`. Les routes `/api/admin/**` exigent le rôle admin (403 \
       ADMIN_ROLE_REQUIRED) et la double authentification active (403 TWO_FACTOR_REQUIRED). Un \
+      compte administrateur n'est pas un praticien : hors `/api/admin/**` et des routes publiques \
+      ci-dessus, sa session n'ouvre que `/api/auth/*`, `/api/me/security`, `/api/me/sessions/*`, \
+      `/api/me/2fa/*` et `/api/me/preferences` ; toute autre route lui répond 403 \
+      PRACTITIONER_ROLE_REQUIRED. Un \
       compte suspendu n'a pas de session : `POST /api/me/appeal` et `/api/me/export` l'identifient \
       par `{email, password, otp?}` dans le corps (202 `{otpRequired: true}` quand le code 2FA \
       manque).
@@ -117,8 +121,8 @@ class OpenApiConfig {
       400, indiqué sur chaque opération (MALFORMED_REQUEST pour clinical, linking et admin ; \
       INVALID_BODY et INVALID_PARAMETERS pour directory ; SEARCH_BAD_REQUEST ; \
       OVERVIEW_BAD_REQUEST) ; 401 UNAUTHENTICATED ; 403 FORBIDDEN / EMAIL_NOT_CONFIRMED / \
-      ADMIN_ROLE_REQUIRED / TWO_FACTOR_REQUIRED ; 404 NOT_FOUND (route inconnue) ; 405 \
-      METHOD_NOT_ALLOWED ; 406 NOT_ACCEPTABLE ; 413 UPLOAD_TOO_LARGE (plafond multipart global) ; \
+      ADMIN_ROLE_REQUIRED / TWO_FACTOR_REQUIRED / PRACTITIONER_ROLE_REQUIRED ; 404 NOT_FOUND \
+      (route inconnue) ; 405 METHOD_NOT_ALLOWED ; 406 NOT_ACCEPTABLE ; 413 UPLOAD_TOO_LARGE (plafond multipart global) ; \
       415 UNSUPPORTED_MEDIA_TYPE ; 422 VALIDATION_FAILED ; 429 RATE_LIMITED ; 500 INTERNAL_ERROR \
       (détail générique, jamais le message interne). Les codes métier (PATIENT_ARCHIVED, \
       LINK_EXISTS, SESSION_REQUIRED…) sont listés sur chaque opération. Les textes `detail` et \
@@ -198,6 +202,12 @@ class OpenApiConfig {
             "ADMIN_ROLE_REQUIRED : compte sans rôle admin ; TWO_FACTOR_REQUIRED : double"
                 + " authentification non activée sur le compte admin.");
       }
+      if (!isPublic && !isAuth && !isAdmin && !isAdminAccountRoute(path)) {
+        merge(
+            responses,
+            "403",
+            "PRACTITIONER_ROLE_REQUIRED : compte administrateur, route réservée aux praticiens.");
+      }
       // Le filtre « session » ne compte pas les requêtes sans session : seules les routes
       // authentifiées et l'annuaire public (règle par IP) peuvent répondre 429.
       if (!isPublic || path.startsWith("/api/public/")) {
@@ -221,6 +231,18 @@ class OpenApiConfig {
     if (!responses.containsKey(status)) {
       responses.addApiResponse(status, problemResponse(description));
     }
+  }
+
+  /**
+   * Routes de compte qu'un administrateur garde hors de /api/admin/** (G Q110) : même liste que
+   * {@code SecurityConfig.ADMIN_ACCOUNT_ROUTES} du module identity, hors /api/auth/** traité à
+   * part.
+   */
+  private static boolean isAdminAccountRoute(String path) {
+    return path.equals("/api/me/security")
+        || path.equals("/api/me/preferences")
+        || path.startsWith("/api/me/sessions/")
+        || path.startsWith("/api/me/2fa/");
   }
 
   /** Ajoute la réponse, ou complète la description d'une réponse déjà déclarée par l'opération. */

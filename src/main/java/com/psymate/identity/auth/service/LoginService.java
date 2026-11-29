@@ -13,11 +13,13 @@ import com.psymate.identity.auth.model.UserAgents;
 import com.psymate.identity.auth.repository.PractitionerRepository;
 import com.psymate.identity.auth.service.LoginAttemptLimiter.State;
 import com.psymate.identity.auth.service.OtpVerifier.Kind;
+import com.psymate.shared.web.IpAddresses;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +27,11 @@ import org.springframework.stereotype.Service;
  * Connexion durcie (F33, fiche 11). Le mot de passe est toujours vérifié (hachage factice si le
  * compte n'existe pas) : e-mail inconnu, mot de passe faux et code faux donnent la même réponse 401
  * en un temps comparable. Statuts et 2FA ne sont révélés qu'après un mot de passe correct.
+ *
+ * <p>Verrous (audit de novembre 2026, M-4, G Q106) : cinq échecs d'identifiants en 15 minutes
+ * verrouillent la source (e-mail et adresse du client, IPv6 en /64) pendant 15 minutes, jamais le
+ * compte pour les autres adresses ; cinq codes 2FA faux verrouillent cette étape pour le compte
+ * entier, quelle que soit l'adresse, et ce verrou est écrit en base.
  */
 @Service
 public class LoginService {
@@ -104,7 +111,7 @@ public class LoginService {
   private Outcome authenticate(
       String email, String password, String otpInput, String ip, String device, Mode mode) {
     String normalized = AuthService.normalizeEmail(email);
-    String key = normalized + "|" + (ip == null ? "" : ip);
+    String key = sourceKey(normalized, ip);
 
     Optional<Duration> locked = limiter.remainingLock(key);
     if (locked.isPresent()) {
@@ -117,12 +124,10 @@ public class LoginService {
       throw failure(key, null, ip, "unknown_account");
     }
     PractitionerRow row = found.get();
-    // Second garde : le verrou écrit en base (par e-mail) survit à un redémarrage ou à un reset du
-    // limiteur mémoire.
-    Optional<Instant> storedLock = practitioners.lockedUntil(row.id());
-    if (storedLock.isPresent() && clock.instant().isBefore(storedLock.get())) {
-      throw lockedException(Duration.between(clock.instant(), storedLock.get()));
-    }
+    // Aucun verrou du compte n'est lu avant le mot de passe (audit de novembre 2026, M-4) : cinq
+    // échecs depuis une adresse ne bloquent que cette adresse. Un verrou posé sur le compte entier
+    // permettait à n'importe qui d'en écarter le titulaire, et distinguait un compte existant
+    // (423 depuis une autre adresse) d'un compte inconnu (401).
     if (!encoder.matches(password, row.passwordHash())) {
       throw failure(key, row, ip, "bad_password");
     }
@@ -151,15 +156,24 @@ public class LoginService {
       if (otpInput == null || otpInput.isBlank()) {
         return new Outcome.OtpRequired();
       }
+      // Les codes faux se comptent sur le compte, quelle que soit l'adresse : cette étape n'est
+      // atteinte qu'avec le bon mot de passe, donc un tiers ne peut pas déclencher ce verrou, et
+      // six chiffres ne se devinent pas en changeant d'adresse. Le verrou écrit en base survit à
+      // un redémarrage.
+      Optional<Duration> otpLocked = otpLock(row.id());
+      if (otpLocked.isPresent()) {
+        throw lockedException(otpLocked.get());
+      }
       Kind kind = otp.consume(row.id(), state, otpInput);
       if (kind == Kind.NONE) {
-        throw failure(key, row, ip, "bad_otp");
+        throw otpFailure(row, ip);
       }
       recoveryUsed = kind == Kind.RECOVERY;
     }
 
     Instant now = clock.instant();
     limiter.reset(key);
+    limiter.reset(otpKey(row.id()));
     practitioners.resetFailedLogins(row.id());
     if (recoveryUsed) {
       practitioners.insertSecurityEvent(row.id(), "recovery_code_used", ip, null, now);
@@ -172,13 +186,60 @@ public class LoginService {
     return new Outcome.Authenticated(row, recoveryUsed, account);
   }
 
-  /** Échec : compteur par clé, reflet en base, événements ; 423 si le seuil est atteint. */
+  /** Clé d'une source : e-mail normalisé et adresse du client (IPv6 ramenée à son /64). */
+  static String sourceKey(String normalizedEmail, String ip) {
+    return normalizedEmail + "|" + IpAddresses.subnetKey(ip);
+  }
+
+  private static String otpKey(UUID practitionerId) {
+    return "login-otp:" + practitionerId;
+  }
+
+  /** Verrou des codes 2FA du compte : compteur en mémoire, puis {@code locked_until} en base. */
+  private Optional<Duration> otpLock(UUID practitionerId) {
+    Optional<Duration> inMemory = limiter.remainingLock(otpKey(practitionerId));
+    if (inMemory.isPresent()) {
+      return inMemory;
+    }
+    Instant now = clock.instant();
+    return practitioners
+        .lockedUntil(practitionerId)
+        .filter(now::isBefore)
+        .map(until -> Duration.between(now, until));
+  }
+
+  /** Code 2FA faux : compteur du compte, verrou reflété en base, événements. */
+  private RuntimeException otpFailure(PractitionerRow row, String ip) {
+    State state = limiter.recordFailure(otpKey(row.id()));
+    Instant now = clock.instant();
+    boolean nowLocked = state.locked(now);
+    practitioners.recordFailedLogin(row.id(), state.failures(), state.lockedUntil());
+    practitioners.insertSecurityEvent(
+        row.id(), "login_failed", ip, "{\"reason\":\"bad_otp\"}", now);
+    if (nowLocked) {
+      practitioners.insertSecurityEvent(
+          row.id(),
+          "locked",
+          ip,
+          "{\"failures\":" + state.failures() + ",\"until\":\"" + state.lockedUntil() + "\"}",
+          now);
+    }
+    return nowLocked
+        ? lockedException(Duration.between(now, state.lockedUntil()))
+        : new InvalidCredentialsException();
+  }
+
+  /**
+   * Échec d'identifiants : compteur de la source, événements ; 423 si le seuil est atteint. Le
+   * nombre d'échecs est reflété sur le compte pour l'audit, sans verrou : {@code locked_until}
+   * n'est écrit que par le verrou des codes 2FA.
+   */
   private RuntimeException failure(String key, PractitionerRow row, String ip, String reason) {
     State state = limiter.recordFailure(key);
     Instant now = clock.instant();
     boolean nowLocked = state.locked(now);
     if (row != null) {
-      practitioners.recordFailedLogin(row.id(), state.failures(), state.lockedUntil());
+      practitioners.recordFailedAttempts(row.id(), state.failures());
       practitioners.insertSecurityEvent(
           row.id(), "login_failed", ip, "{\"reason\":\"" + reason + "\"}", now);
       if (nowLocked) {

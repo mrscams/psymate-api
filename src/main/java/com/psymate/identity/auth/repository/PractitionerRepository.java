@@ -177,7 +177,12 @@ public class PractitionerRepository {
     practitioners.deleteSessions(id);
   }
 
-  /** Reflète le compteur d'échecs et le verrou (audit) ; l'application du verrou est en mémoire. */
+  /** Reflète le nombre d'échecs d'identifiants d'une source, sans toucher au verrou du compte. */
+  public void recordFailedAttempts(UUID id, int failures) {
+    practitioners.recordFailedAttempts(id, (short) Math.min(failures, Short.MAX_VALUE));
+  }
+
+  /** Reflète le compteur et le verrou des codes 2FA du compte (relu après le mot de passe). */
   public void recordFailedLogin(UUID id, int failures, Instant lockedUntil) {
     practitioners.recordFailedLogin(
         id, (short) Math.min(failures, Short.MAX_VALUE), Timestamps.utc(lockedUntil));

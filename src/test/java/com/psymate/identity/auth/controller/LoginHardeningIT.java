@@ -45,16 +45,14 @@ class LoginHardeningIT extends AbstractLoginIT {
                 Integer.class,
                 email))
         .isEqualTo(5);
+    // Le verrou est celui de la source, pas du compte : rien n'est écrit dans locked_until
+    // (audit de novembre 2026, M-4).
     assertThat(
             jdbc.queryForObject(
                 "select locked_until is not null from practitioner where email_normalized = ?",
                 Boolean.class,
                 email))
-        .isTrue();
-
-    // Second garde : locked_until en base verrouille aussi le compte depuis une autre IP.
-    assertThat(login(email, PASSWORD, null, "198.51.100.7").getResponse().getStatus())
-        .isEqualTo(423);
+        .isFalse();
 
     // Après 15 minutes le verrou tombe.
     clock.advance(Duration.ofMinutes(15).plusSeconds(1));
@@ -66,6 +64,59 @@ class LoginHardeningIT extends AbstractLoginIT {
                 email))
         .isZero();
     assertThat(events(email, "login_ok")).isEqualTo(1);
+  }
+
+  // ---- audit de novembre 2026, M-4 : le verrou ne sert ni à écarter le titulaire, ni à savoir
+  // si un compte existe
+
+  @Test
+  void fiveFailuresFromOneAddressDoNotLockTheAccountForAnother() throws Exception {
+    String email = account();
+    for (int i = 1; i <= 5; i++) {
+      login(email, "Mauvais-Mot-De-Passe-" + i, null, IP);
+    }
+    assertThat(login(email, PASSWORD, null, IP).getResponse().getStatus()).isEqualTo(423);
+
+    // Le titulaire, depuis une autre adresse, se connecte normalement.
+    MvcResult elsewhere = login(email, PASSWORD, null, "198.51.100.7");
+    assertThat(elsewhere.getResponse().getStatus()).isEqualTo(200);
+    assertThat(elsewhere.getResponse().getCookie("SESSION")).isNotNull();
+    // La source fautive reste verrouillée : la connexion réussie ailleurs ne la libère pas.
+    assertThat(login(email, PASSWORD, null, IP).getResponse().getStatus()).isEqualTo(423);
+  }
+
+  @Test
+  void aLockedSourceAnswersTheSameForAnExistingAndAnUnknownAccount() throws Exception {
+    String existing = account();
+    String unknown = newEmail();
+    String attacker = "198.51.100.21";
+    String observer = "198.51.100.22";
+    for (int i = 1; i <= 5; i++) {
+      login(existing, "Mauvais-Mot-De-Passe-" + i, null, attacker);
+      login(unknown, "Mauvais-Mot-De-Passe-" + i, null, attacker);
+    }
+
+    // Depuis une autre adresse, les deux comptes répondent pareil : rien ne dit lequel existe.
+    MvcResult onExisting = login(existing, "Mauvais-Mot-De-Passe-0", null, observer);
+    MvcResult onUnknown = login(unknown, "Mauvais-Mot-De-Passe-0", null, observer);
+    assertThat(onExisting.getResponse().getStatus()).isEqualTo(401);
+    assertThat(onUnknown.getResponse().getStatus()).isEqualTo(401);
+    assertThat(onExisting.getResponse().getContentAsString())
+        .isEqualTo(onUnknown.getResponse().getContentAsString());
+  }
+
+  @Test
+  void addressesOfOneIpv6SubnetShareTheSameLock() throws Exception {
+    String email = account();
+    for (int i = 1; i <= 5; i++) {
+      // Cinq adresses du même /64 : une box en reçoit un entier.
+      login(email, "Mauvais-Mot-De-Passe-" + i, null, "2001:db8:aa:bb::" + i);
+    }
+
+    assertThat(login(email, PASSWORD, null, "2001:db8:aa:bb::99").getResponse().getStatus())
+        .isEqualTo(423);
+    assertThat(login(email, PASSWORD, null, "2001:db8:aa:cc::1").getResponse().getStatus())
+        .isEqualTo(200);
   }
 
   @Test
@@ -242,19 +293,21 @@ class LoginHardeningIT extends AbstractLoginIT {
 
   @Autowired LoginAttemptLimiter limiter;
 
+  /**
+   * Révisé par l'audit de novembre 2026 (M-4, G Q106) : le verrou des mots de passe faux n'est plus
+   * écrit sur le compte, sinon il vaudrait pour toutes les adresses. Il vit en mémoire, par source
+   * : un redémarrage le remet à zéro.
+   */
   @Test
-  void lockSurvivesAResetOfTheInMemoryLimiter() throws Exception {
+  void aPasswordLockIsHeldInMemoryPerSourceAndNotOnTheAccount() throws Exception {
     String email = account();
     for (int i = 0; i < 5; i++) {
       login(email, "Mauvais-Mot-De-Passe-" + i, null, IP);
     }
-    // Simule un redémarrage : l'état mémoire est perdu, locked_until en base reste.
-    limiter.reset(email + "|" + IP);
-    MvcResult r = login(email, PASSWORD, null, IP);
-    assertThat(r.getResponse().getStatus()).isEqualTo(423);
-    assertThat(Long.parseLong(r.getResponse().getHeader("Retry-After"))).isBetween(1L, 900L);
+    assertThat(login(email, PASSWORD, null, IP).getResponse().getStatus()).isEqualTo(423);
 
-    clock.advance(Duration.ofMinutes(15).plusSeconds(1));
+    // Simule un redémarrage : l'état mémoire est perdu, et rien en base ne verrouille le compte.
+    limiter.reset(email + "|" + IP);
     assertThat(login(email, PASSWORD, null, IP).getResponse().getStatus()).isEqualTo(200);
   }
 }

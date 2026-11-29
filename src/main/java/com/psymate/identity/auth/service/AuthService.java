@@ -434,7 +434,7 @@ public class AuthService {
    */
   public void changeEmail(String email, String password, String newEmail, String ip) {
     String normalized = normalizeEmail(email);
-    String key = normalized + "|" + (ip == null ? "" : ip);
+    String key = LoginService.sourceKey(normalized, ip);
     limiter
         .remainingLock(key)
         .ifPresent(
@@ -446,6 +446,16 @@ public class AuthService {
         encoder.matches(password, found.map(PractitionerRow::passwordHash).orElse(dummyHash));
     if (found.isEmpty() || !ok) {
       var state = limiter.recordFailure(key);
+      // Même trace qu'un échec de connexion (audit de novembre 2026, M-4) : sans elle, cette route
+      // permettait d'essayer des mots de passe sans rien laisser au journal du compte.
+      found.ifPresent(
+          p ->
+              practitioners.insertSecurityEvent(
+                  p.id(),
+                  "login_failed",
+                  ip,
+                  "{\"reason\":\"bad_password\",\"route\":\"email_change\"}",
+                  clock.instant()));
       if (state.locked(clock.instant())) {
         throw new AccountLockedException(
             Math.max(1, Duration.between(clock.instant(), state.lockedUntil()).toSeconds()));

@@ -641,6 +641,17 @@ class EmailConfirmationIT {
     }
     assertThat(change(email, "Mauvais-Mot-De-Passe-1", newEmail(), ip)).isEqualTo(423);
     assertThat(change(email, PASSWORD, newEmail(), ip)).isEqualTo(423);
+    // Audit de novembre 2026, M-4 : chaque mot de passe faux laisse une trace au journal du
+    // compte, comme à la connexion ; la tentative refusée par le verrou n'en ajoute pas.
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from security_event e join practitioner p"
+                    + " on p.id = e.practitioner_id where p.email_normalized = ?"
+                    + " and e.kind = 'login_failed'"
+                    + " and e.details ->> 'route' = 'email_change'",
+                Integer.class,
+                email))
+        .isEqualTo(5);
   }
 
   @Test

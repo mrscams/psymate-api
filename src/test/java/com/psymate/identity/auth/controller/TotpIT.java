@@ -3,6 +3,7 @@ package com.psymate.identity.auth.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.psymate.identity.auth.AbstractLoginIT;
+import com.psymate.identity.auth.service.LoginAttemptLimiter;
 import com.psymate.testsupport.TestAdmins;
 import com.psymate.testsupport.TotpGenerator;
 import jakarta.servlet.http.Cookie;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
 
@@ -150,6 +152,54 @@ class TotpIT extends AbstractLoginIT {
     assertThat(events(e.email(), "login_ok")).isEqualTo(2 + 1); // 1 session de préparation
     assertThat(events(e.email(), "login_failed")).isEqualTo(3);
   }
+
+  /**
+   * Audit de novembre 2026, M-4 : les codes faux se comptent sur le compte, pas sur l'adresse du
+   * client. Six chiffres ne se devinent donc pas en changeant d'adresse, et seul celui qui a déjà
+   * le mot de passe peut atteindre ce verrou.
+   */
+  @Test
+  void fiveWrongCodesLockTheSecondFactorOfTheAccountWhateverTheAddress() throws Exception {
+    Enrolled e = enrolled();
+    for (int i = 1; i <= 4; i++) {
+      assertThat(login(e.email(), PASSWORD, "000000", "198.51.100.3" + i).getResponse().getStatus())
+          .isEqualTo(401);
+    }
+    MvcResult fifth = login(e.email(), PASSWORD, "000000", "198.51.100.35");
+    assertThat(fifth.getResponse().getStatus()).isEqualTo(423);
+    assertThat(Long.parseLong(fifth.getResponse().getHeader("Retry-After"))).isBetween(890L, 900L);
+    assertThat(events(e.email(), "locked")).isEqualTo(1);
+
+    // Le bon code, depuis une adresse jamais vue, est refusé tant que le verrou tient.
+    assertThat(
+            login(e.email(), PASSWORD, codeNow(e.secret()), "198.51.100.40")
+                .getResponse()
+                .getStatus())
+        .isEqualTo(423);
+    // Sans le mot de passe, rien ne révèle ce verrou : la réponse reste 401.
+    assertThat(
+            login(e.email(), "Mauvais-Mot-De-Passe-1", "000000", "198.51.100.41")
+                .getResponse()
+                .getStatus())
+        .isEqualTo(401);
+
+    // Le verrou est écrit sur le compte : il survit à la perte du compteur en mémoire.
+    limiter.reset("login-otp:" + idOf(e.email()));
+    assertThat(
+            login(e.email(), PASSWORD, codeNow(e.secret()), "198.51.100.42")
+                .getResponse()
+                .getStatus())
+        .isEqualTo(423);
+
+    clock.advance(Duration.ofMinutes(15).plusSeconds(1));
+    assertThat(
+            login(e.email(), PASSWORD, codeNow(e.secret()), "198.51.100.43")
+                .getResponse()
+                .getStatus())
+        .isEqualTo(200);
+  }
+
+  @Autowired private LoginAttemptLimiter limiter;
 
   @Test
   void recoveryCodeWorksOnceAndIsMarkedUsed() throws Exception {

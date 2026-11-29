@@ -1,0 +1,11 @@
+{
+  "at": "2026-11-29T16:14:24.985Z",
+  "task": "PROJET",
+  "agent": "reviewer",
+  "status": "review",
+  "summary": "PR 129 : 0 bloquant, 2 à corriger, 4 remarques",
+  "notes": "Corrigé : le cookie d'inscription garde les valeurs précédentes (formulaire soumis deux fois), chemin du rapport retiré de G13, en-tête Set-Cookie documenté sur /signup, Javadoc replacée, test d'en-tête identique et test 415 ajoutés. Reste côté web : message quand le lien est suivi dans un autre navigateur",
+  "pr": "https://github.com/mrscams/psymate-api/pull/129",
+  "branch": "fix/identity-confirm-session-email-change",
+  "checkout": "psymate-api"
+}

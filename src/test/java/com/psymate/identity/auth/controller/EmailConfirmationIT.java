@@ -77,7 +77,7 @@ class EmailConfirmationIT {
   private static final String REGISTRATION = "PSYMATE_REGISTRATION";
 
   /** Une inscription : le jeton reçu par e-mail et le cookie du navigateur qui s'est inscrit. */
-  private record Registered(String token, Cookie browser) {}
+  private record Registered(String token, Cookie browser, String setCookie) {}
 
   private Registered register(String email) throws Exception {
     MvcResult r =
@@ -90,7 +90,7 @@ class EmailConfirmationIT {
     assertThat(token).isNotNull();
     Cookie browser = r.getResponse().getCookie(REGISTRATION);
     assertThat(browser).isNotNull();
-    return new Registered(token, browser);
+    return new Registered(token, browser, r.getResponse().getHeader("Set-Cookie"));
   }
 
   private String registerAndGetToken(String email) throws Exception {
@@ -294,11 +294,65 @@ class EmailConfirmationIT {
     assertThat(decoy).isNotNull();
     assertThat(decoy.getValue()).hasSameSizeAs(first.browser().getValue());
     assertThat(decoy.getValue()).isNotEqualTo(first.browser().getValue());
+    // Hors la valeur et l'instant d'expiration, l'en-tête est celui d'une vraie inscription
+    // (anti-énumération).
+    String expires = "Expires=[^;]+";
+    assertThat(again.getResponse().getHeaders("Set-Cookie"))
+        .singleElement()
+        .satisfies(
+            c ->
+                assertThat(c.replace(decoy.getValue(), "V").replaceAll(expires, "E"))
+                    .isEqualTo(
+                        first
+                            .setCookie()
+                            .replace(first.browser().getValue(), "V")
+                            .replaceAll(expires, "E")));
 
     MvcResult r = follow(first.token(), decoy);
 
     assertThat(r.getResponse().getStatus()).isEqualTo(204);
     assertThat(r.getResponse().getCookie("SESSION")).isNull();
+  }
+
+  @Test
+  void submittingTheFormTwiceInTheSameBrowserKeepsTheLinkOpeningASession() throws Exception {
+    String email = newEmail();
+    Registered first = register(email);
+
+    // Le praticien ne voit pas l'e-mail et soumet de nouveau le formulaire, dans le même
+    // navigateur.
+    MvcResult again =
+        postJson(
+            "/api/auth/register",
+            RegistrationFixtures.payload(email, PASSWORD, "psychologist"),
+            first.browser());
+    assertThat(again.getResponse().getStatus()).isEqualTo(201);
+    Cookie browser = again.getResponse().getCookie(REGISTRATION);
+    assertThat(browser).isNotNull();
+    assertThat(browser.getValue()).endsWith("." + first.browser().getValue());
+
+    MvcResult r = follow(first.token(), browser);
+
+    assertThat(r.getResponse().getStatus()).isEqualTo(204);
+    assertThat(r.getResponse().getCookie("SESSION")).isNotNull();
+  }
+
+  @Test
+  void aRegistrationThatIsNotSentAsJsonIsRefusedAndSetsNoCookie() throws Exception {
+    // Un formulaire d'un autre site ne peut pas envoyer du JSON : il ne doit pas pouvoir inscrire
+    // une adresse depuis le navigateur de son titulaire, ce qui y poserait le cookie du compte.
+    String email = newEmail();
+    MvcResult r =
+        mvc.perform(
+                MockMvcRequestBuilders.post("/api/auth/register")
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .content(
+                        json.writeValueAsString(
+                            RegistrationFixtures.payload(email, PASSWORD, "psychologist"))))
+            .andReturn();
+
+    assertThat(r.getResponse().getStatus()).isEqualTo(415);
+    assertThat(r.getResponse().getHeaders("Set-Cookie")).isEmpty();
   }
 
   @Test

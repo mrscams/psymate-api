@@ -9635,7 +9635,7 @@ paths:
           description: 'Inscription enregistrée (ou adresse déjà connue : réponse identique), e-mail envoyé.'
           headers:
             Set-Cookie:
-              description: 'Cookie PSYMATE_REGISTRATION (HttpOnly, Secure, SameSite=Lax, Path=/api/auth, 7 jours) : marque le navigateur de l''inscription, relu par POST /api/auth/email/confirm. Posé aussi quand l''adresse est déjà connue, avec une valeur sans effet.'
+              description: 'Cookie PSYMATE_REGISTRATION (HttpOnly, Secure, SameSite=Lax, Path=/api/auth, 7 jours) : marque le navigateur de l''inscription, relu par POST /api/auth/email/confirm. Posé aussi quand l''adresse est déjà connue, avec une valeur sans effet. Les valeurs déjà portées par le navigateur sont gardées (trois au plus).'
               style: simple
         '422':
           content:
@@ -9736,6 +9736,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/RegisterResponse'
           description: 'Inscription enregistrée (ou adresse déjà connue : réponse identique), e-mail envoyé.'
+          headers:
+            Set-Cookie:
+              description: Cookie PSYMATE_REGISTRATION, comme pour POST /api/auth/register.
+              style: simple
         '422':
           content:
             application/problem+json:

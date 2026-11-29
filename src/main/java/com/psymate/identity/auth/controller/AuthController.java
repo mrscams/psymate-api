@@ -134,7 +134,8 @@ class AuthController {
                     "Cookie PSYMATE_REGISTRATION (HttpOnly, Secure, SameSite=Lax, Path=/api/auth,"
                         + " 7 jours) : marque le navigateur de l'inscription, relu par"
                         + " POST /api/auth/email/confirm. Posé aussi quand l'adresse est déjà"
-                        + " connue, avec une valeur sans effet.")),
+                        + " connue, avec une valeur sans effet. Les valeurs déjà portées par le"
+                        + " navigateur sont gardées (trois au plus).")),
     @ApiResponse(
         responseCode = "422",
         description =
@@ -163,8 +164,12 @@ class AuthController {
       HttpServletRequest request) {
     UUID subject = service.register(r, preferredLocale(acceptLanguage), request.getRemoteAddr());
     // Le lien de confirmation n'ouvrira une session que dans ce navigateur (audit 2026-11, H-1).
+    // Les valeurs déjà portées sont gardées : une seconde soumission du formulaire ne remplace pas
+    // la valeur du compte créé par la valeur leurre d'une adresse déjà connue.
+    Cookie earlier = WebUtils.getCookie(request, RegistrationBrowserProof.COOKIE);
+    String presented = earlier == null ? null : earlier.getValue();
     return ResponseEntity.status(HttpStatus.CREATED)
-        .header(HttpHeaders.SET_COOKIE, registrationProof.issue(subject).toString())
+        .header(HttpHeaders.SET_COOKIE, registrationProof.issue(subject, presented).toString())
         .body(new RegisterResponse(REGISTER_STATUS));
   }
 
@@ -183,7 +188,11 @@ class AuthController {
     @ApiResponse(
         responseCode = "201",
         description =
-            "Inscription enregistrée (ou adresse déjà connue : réponse identique), e-mail envoyé."),
+            "Inscription enregistrée (ou adresse déjà connue : réponse identique), e-mail envoyé.",
+        headers =
+            @Header(
+                name = "Set-Cookie",
+                description = "Cookie PSYMATE_REGISTRATION, comme pour POST /api/auth/register.")),
     @ApiResponse(
         responseCode = "422",
         description =

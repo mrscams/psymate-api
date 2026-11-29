@@ -132,8 +132,12 @@ public class AuthService {
    * Inscription ouverte (G Q21). La réponse est la même que l'adresse existe déjà ou non : les
    * contrôles de validité passent avant, le mot de passe est haché dans les deux cas (temps
    * comparable) et les e-mails partent hors de la requête.
+   *
+   * @return l'identifiant du compte créé par cet appel, ou un identifiant aléatoire si aucun compte
+   *     n'a été créé (adresse déjà connue) : le contrôleur en tire le cookie de {@link
+   *     RegistrationBrowserProof}, de même forme dans les deux cas
    */
-  public void register(RegisterRequest r, Locale locale, String ip) {
+  public UUID register(RegisterRequest r, Locale locale, String ip) {
     String normalized = normalizeEmail(r.email());
     List<String> violations =
         PasswordPolicy.violations(r.password(), normalized, r.firstName(), r.lastName());
@@ -149,7 +153,7 @@ public class AuthService {
     if (practitioners.findByEmailNormalized(normalized).isPresent()) {
       sendAsync(
           "account-exists e-mail", () -> mailer.sendAccountExists(r.email().trim(), mailLocale));
-      return;
+      return UUID.randomUUID();
     }
     Instant now = clock.instant();
     UUID tenantId = UUID.randomUUID();
@@ -186,10 +190,11 @@ public class AuthService {
       }
       // Inscription concurrente avec la même adresse : même issue silencieuse.
       sendAsync("account-exists e-mail", () -> mailer.sendAccountExists(row.email(), mailLocale));
-      return;
+      return UUID.randomUUID();
     }
     sendAsync(
         "confirmation e-mail", () -> mailer.sendEmailConfirmation(row.email(), token, mailLocale));
+    return row.id();
   }
 
   public static final String CONSENT_VERSION = "cgu-privacy-2026-10";
@@ -594,7 +599,10 @@ public class AuthService {
     afterCommit("password reset e-mail", () -> mailer.sendPasswordReset(p.email(), token, locale));
   }
 
-  /** Le jeton n'est consommé que si la politique est respectée (rollback sinon). */
+  /**
+   * Le jeton n'est consommé que si la politique est respectée (rollback sinon). Révoque les
+   * sessions et tout lien de changement d'adresse en attente.
+   */
   @Transactional
   public void confirmPasswordReset(String token, String password) {
     Instant now = clock.instant();
@@ -612,6 +620,7 @@ public class AuthService {
     // Un mot de passe choisi par l'utilisateur lève aussi l'obligation de changement (M7-08).
     practitioners.clearMustChangePassword(id);
     practitioners.deleteSessions(id);
+    cancelPendingEmailChange(id, now);
   }
 
   /**
@@ -633,8 +642,8 @@ public class AuthService {
   /**
    * Remplace le mot de passe d'un compte dont les identifiants viennent d'être vérifiés
    * (LoginService.verifyForPasswordChange) : politique de mot de passe, nouveau mot de passe
-   * différent de l'actuel, retrait de l'obligation de changement, révocation de toutes les
-   * sessions, événement password_changed. Aucun e-mail.
+   * différent de l'actuel, retrait de l'obligation de changement, révocation de toutes les sessions
+   * et de tout lien de changement d'adresse en attente, événement password_changed. Aucun e-mail.
    */
   @Transactional
   public void changePassword(
@@ -651,7 +660,18 @@ public class AuthService {
     practitioners.updatePassword(p.id(), encoder.encode(newPassword), now);
     practitioners.clearMustChangePassword(p.id());
     practitioners.deleteSessions(p.id());
+    cancelPendingEmailChange(p.id(), now);
     practitioners.insertSecurityEvent(p.id(), "password_changed", ip, null, now);
+  }
+
+  /**
+   * Un changement d'adresse demandé avant que le mot de passe ne soit remplacé ne doit plus pouvoir
+   * aboutir (audit de novembre 2026, M-1) : celui qui tenait une session et l'ancien mot de passe
+   * garderait sinon, pendant 24 h, un lien qui fait basculer l'adresse de connexion vers la sienne
+   * après que le titulaire a repris la main. Le lien d'un changement demandé ensuite reste valable.
+   */
+  private void cancelPendingEmailChange(UUID id, Instant now) {
+    tokens.consumeActive(id, KIND_EMAIL_CHANGE, Timestamps.utc(now));
   }
 
   // --- Envoi d'e-mails ---

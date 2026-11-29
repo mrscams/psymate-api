@@ -334,11 +334,10 @@ class IdentityAppRoleIT {
         "address", Map.of("street", "12 rue des Lilas", "postalCode", "69003", "city", "Lyon"));
     registration.put("remoteOnly", false);
     registration.put("consents", Map.of("terms", true, "privacy", true));
-    assertThat(
-            postJson("/api/auth/register", registration, null, "10.31.0.1")
-                .getResponse()
-                .getStatus())
-        .isEqualTo(201);
+    MvcResult registered = postJson("/api/auth/register", registration, null, "10.31.0.1");
+    assertThat(registered.getResponse().getStatus()).isEqualTo(201);
+    // Le lien n'ouvre une session que dans le navigateur de l'inscription (audit 2026-11, H-1).
+    Cookie browser = registered.getResponse().getCookie("PSYMATE_REGISTRATION");
     UUID id =
         jdbc.queryForObject(
             "select id from practitioner where email_normalized = ?", UUID.class, email);
@@ -361,7 +360,10 @@ class IdentityAppRoleIT {
         postJson(
             "/api/auth/email/confirm",
             Map.of("token", confirmationToken(email)),
-            null,
+            request -> {
+              request.setCookies(browser);
+              return request;
+            },
             "10.31.0.1");
     assertThat(confirmed.getResponse().getStatus()).isEqualTo(204);
     Cookie session = confirmed.getResponse().getCookie("SESSION");

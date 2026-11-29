@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-29T15:59:06.730Z",
+  "task": "PROJET",
+  "agent": "claude",
+  "status": "review",
+  "summary": "Identity : lien de confirmation lié au navigateur d'inscription, changement d'adresse annulé au remplacement du mot de passe (audit H-1, M-1)",
+  "notes": "G Q103 (variante cookie non relue par l'utilisateur) et Q104 ; contrat 0.17.1 ; 7 unitaires et 81 IT ciblés verts ; verify complet local : deux passages, un échec de timing différent à chaque fois hors du code modifié, classes vertes seules ; CI de la PR comme preuve",
+  "next": "Revue par le sous-agent reviewer, CI verte, puis fusion sur demande",
+  "pr": "https://github.com/mrscams/psymate-api/pull/129",
+  "branch": "fix/identity-confirm-session-email-change",
+  "checkout": "psymate-api"
+}

@@ -520,6 +520,88 @@ class EmailChangeIT extends AbstractLoginIT {
   }
 
   /** Inscription d'un autre compte sur une adresse donnée, pour simuler la prise de l'adresse. */
+  // ---- audit de novembre 2026, M-1 : un lien en attente ne survit pas au remplacement du mot de
+  // passe (celui qui a tenu une session et l'ancien mot de passe ne garde pas de porte d'entrée)
+
+  @Test
+  void aPendingChangeLinkIsDeadOnceThePasswordIsReset() throws Exception {
+    String email = account();
+    UUID id = idOf(email);
+    String otherAddress = newEmail();
+    change(session(email), otherAddress);
+    String changeToken = linkToken(otherAddress);
+
+    post("/api/auth/password-reset/request", Map.of("email", email), null, IP);
+    String resetText = mails.lastText(email, "réinitialisation");
+    assertThat(resetText).isNotNull();
+    Matcher m = Pattern.compile("token=([A-Za-z0-9_-]+)").matcher(resetText);
+    assertThat(m.find()).isTrue();
+    String newPassword = "Repris-En-Main-2026-xK";
+    MvcResult reset =
+        post(
+            "/api/auth/password-reset/confirm",
+            Map.of("token", m.group(1), "password", newPassword),
+            null,
+            IP);
+    assertThat(reset.getResponse().getStatus()).isEqualTo(204);
+
+    assertThat(confirm(changeToken, null)).isEqualTo(410);
+    assertThat(currentEmail(id)).isEqualTo(email);
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from auth_token where practitioner_id = ? and kind ="
+                    + " 'email_change' and consumed_at is null",
+                Integer.class,
+                id))
+        .isZero();
+    assertThat(login(email, newPassword, null, IP).getResponse().getStatus()).isEqualTo(200);
+    assertThat(login(otherAddress, newPassword, null, IP).getResponse().getStatus()).isEqualTo(401);
+  }
+
+  @Test
+  void aPendingChangeLinkIsDeadOnceThePasswordIsChanged() throws Exception {
+    String email = account();
+    UUID id = idOf(email);
+    String otherAddress = newEmail();
+    change(session(email), otherAddress);
+    String changeToken = linkToken(otherAddress);
+
+    String newPassword = "Repris-En-Main-2026-xK";
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("email", email);
+    body.put("currentPassword", PASSWORD);
+    body.put("newPassword", newPassword);
+    MvcResult changed = post("/api/auth/password/change", body, null, IP);
+    assertThat(changed.getResponse().getStatus()).isBetween(200, 204);
+
+    assertThat(confirm(changeToken, null)).isEqualTo(410);
+    assertThat(currentEmail(id)).isEqualTo(email);
+    assertThat(login(email, newPassword, null, IP).getResponse().getStatus()).isEqualTo(200);
+  }
+
+  @Test
+  void aChangeRequestedAfterThePasswordWasReplacedStillWorks() throws Exception {
+    String email = account();
+    UUID id = idOf(email);
+    change(session(email), newEmail());
+    String newPassword = "Repris-En-Main-2026-xK";
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("email", email);
+    body.put("currentPassword", PASSWORD);
+    body.put("newPassword", newPassword);
+    assertThat(post("/api/auth/password/change", body, null, IP).getResponse().getStatus())
+        .isBetween(200, 204);
+    // Au-delà de la limite d'une demande par minute.
+    clock.advance(Duration.ofMinutes(2));
+
+    String wanted = newEmail();
+    Cookie fresh = login(email, newPassword, null, IP).getResponse().getCookie("SESSION");
+    assertThat(change(fresh, wanted, newPassword, IP).getResponse().getStatus()).isEqualTo(202);
+
+    assertThat(confirm(linkToken(wanted), null)).isEqualTo(204);
+    assertThat(currentEmail(id)).isEqualTo(wanted);
+  }
+
   private void registerOn(String email) throws Exception {
     MvcResult r =
         post(

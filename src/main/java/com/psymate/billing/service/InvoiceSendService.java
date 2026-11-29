@@ -9,6 +9,8 @@ import com.psymate.billing.model.InvoiceTotals;
 import com.psymate.billing.repository.InvoiceEventRepository;
 import com.psymate.billing.repository.InvoiceRepository;
 import com.psymate.identity.api.CurrentPractitioner;
+import com.psymate.identity.api.PractitionerFacade;
+import com.psymate.identity.api.PractitionerFacade.PractitionerView;
 import com.psymate.shared.problem.FieldProblem;
 import com.psymate.shared.problem.ProblemException;
 import jakarta.mail.internet.AddressException;
@@ -40,10 +42,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * ; {@code subject} INVALID_VALUE s'il contient un saut de ligne) ; lecture du document (404
  * INVOICE_NOT_FOUND, 409 INVOICE_NOT_ISSUED pour un brouillon ; une facture annulée et un avoir
  * s'envoient), de son PDF rangé (500 PDF_UNAVAILABLE) ; plafond de 30 envois par heure et par
- * praticien (429 TOO_MANY_EMAILS avec {@code Retry-After} ; chaque tentative compte) ; envoi
- * <b>synchrone</b>, hors de toute transaction (503 EMAIL_NOT_SENT si le serveur d'envoi échoue,
- * rien n'est inscrit) ; enfin, l'envoi réussi, l'événement d'historique {@code sent} avec {@code
- * detail = { to, template }} (G Q94 : l'adresse est dans l'historique), dans sa propre transaction.
+ * praticien (429 TOO_MANY_EMAILS avec {@code Retry-After} ; chaque tentative compte en mémoire, et
+ * les envois réussis sont relus dans l'historique, si bien que le plafond survit à un redémarrage)
+ * ; compte au dossier validé seulement (403 ACCOUNT_NOT_APPROVED, M-6) ; envoi <b>synchrone</b>,
+ * hors de toute transaction (503 EMAIL_NOT_SENT si le serveur d'envoi échoue, rien n'est inscrit) ;
+ * enfin, l'envoi réussi, l'événement d'historique {@code sent} avec {@code detail = { to, template
+ * }} (G Q94 : l'adresse est dans l'historique), dans sa propre transaction.
  *
  * <p>Variables remplacées dans l'objet et le message : {@code {numéro}} (numéro du document),
  * {@code {montant}} (total, négatif pour un avoir), {@code {reste dû}} (reste dû d'une facture, 0
@@ -58,6 +62,9 @@ public class InvoiceSendService {
 
   /** Fenêtre glissante du plafond d'envois. */
   static final Duration SEND_WINDOW = Duration.ofHours(1);
+
+  /** Statut de vérification d'un compte dont le dossier est validé. */
+  private static final String APPROVED = "approved";
 
   /** Longueur maximale d'une adresse e-mail (comme {@code display_email}). */
   static final int MAX_ADDRESS = 320;
@@ -85,6 +92,7 @@ public class InvoiceSendService {
   private final BillingSettingsService settings;
   private final InvoicePdfService pdfs;
   private final InvoiceMailer mailer;
+  private final PractitionerFacade practitioners;
   private final TransactionTemplate readOnly;
   private final TransactionTemplate writing;
   private final BillingWindowCounter sends;
@@ -96,6 +104,7 @@ public class InvoiceSendService {
       BillingSettingsService settings,
       InvoicePdfService pdfs,
       InvoiceMailer mailer,
+      PractitionerFacade practitioners,
       PlatformTransactionManager transactions,
       Clock clock) {
     this.invoices = invoices;
@@ -103,6 +112,7 @@ public class InvoiceSendService {
     this.settings = settings;
     this.pdfs = pdfs;
     this.mailer = mailer;
+    this.practitioners = practitioners;
     this.readOnly = new TransactionTemplate(transactions);
     this.readOnly.setReadOnly(true);
     this.writing = new TransactionTemplate(transactions);
@@ -183,8 +193,31 @@ public class InvoiceSendService {
       throw BillingException.invalidFields(problems);
     }
     String to = request.to().strip();
+    // Audit de novembre 2026, M-6 : l'envoi part de l'adresse du produit, vers n'importe quel
+    // destinataire. Il est réservé aux comptes dont l'administration a validé le dossier ; une
+    // simple inscription ne donne pas un canal d'envoi au nom de PsyMate.
+    boolean approved =
+        practitioners
+            .find(me.id())
+            .map(PractitionerView::verificationStatus)
+            .map(APPROVED::equals)
+            .orElse(false);
+    if (!approved) {
+      throw BillingException.accountNotApproved();
+    }
     Prepared prepared = readOnly.execute(status -> prepare(invoiceId, me));
 
+    // Plafond relu dans l'historique : il ne repart pas de zéro au redémarrage de l'API, et il
+    // vaut pour toutes ses instances.
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    List<OffsetDateTime> recent =
+        readOnly.execute(
+            status -> events.timesSince(me.id(), InvoiceEvent.SENT, now.minus(SEND_WINDOW)));
+    if (recent.size() >= MAX_SENDS) {
+      Duration wait =
+          Duration.between(now, recent.get(recent.size() - MAX_SENDS).plus(SEND_WINDOW));
+      throw BillingException.tooManyEmails(Math.max(1, wait.getSeconds() + 1));
+    }
     // Vérifié et inscrit d'un seul geste : deux envois simultanés ne dépassent pas le plafond.
     Optional<Duration> blocked = sends.tryRecord(me.id());
     if (blocked.isPresent()) {

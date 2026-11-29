@@ -353,6 +353,19 @@ public class BillingException extends ProblemException {
   }
 
   /**
+   * Envoi par e-mail demandé par un compte dont le dossier n'est pas validé (audit de novembre
+   * 2026, M-6, G Q107) : 403 ACCOUNT_NOT_APPROVED, rien n'est envoyé. Le PDF reste téléchargeable.
+   */
+  public static BillingException accountNotApproved() {
+    return new BillingException(
+        403,
+        "ACCOUNT_NOT_APPROVED",
+        null,
+        null,
+        "L'envoi par e-mail est ouvert une fois le dossier professionnel validé.");
+  }
+
+  /**
    * Plafond d'envois atteint (30 e-mails par heure et par praticien, G Q94) : 429 TOO_MANY_EMAILS,
    * rien n'est envoyé ; {@code retryAfterSeconds} jusqu'à la sortie de la fenêtre.
    */

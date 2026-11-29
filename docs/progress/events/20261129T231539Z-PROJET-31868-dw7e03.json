@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-29T23:15:39.000Z",
+  "task": "PROJET",
+  "agent": "claude",
+  "status": "done",
+  "summary": "Un administrateur n est pas un praticien (G Q110) : hors /api/admin, seules ses routes de compte ; 403 PRACTITIONER_ROLE_REQUIRED ailleurs ; contrat 0.17.3",
+  "notes": "verify-fast vert (907 unitaires, 1700 IT) ; revue faite, trois remarques corrigées ; e2e d administration du web rejoués contre la branche (23 + 11 verts)",
+  "next": "Fusion quand la CI est verte, tag contract-v0.17.3, puis PR du web (G Q84)",
+  "pr": "https://github.com/mrscams/psymate-api/pull/132",
+  "branch": "fix/admin-hors-espace-praticien",
+  "checkout": "admin-role"
+}

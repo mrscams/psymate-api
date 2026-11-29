@@ -5,6 +5,7 @@ import com.psymate.identity.audit.AuditWriter;
 import com.psymate.identity.auth.service.AuthService;
 import com.psymate.identity.auth.service.TwoFactorService;
 import com.psymate.shared.problem.ErrorCode;
+import com.psymate.shared.problem.ProblemMessages;
 import com.psymate.shared.problem.ProblemWriter;
 import com.psymate.shared.problem.Problems;
 import com.psymate.shared.ratelimit.RateLimitFilter;
@@ -191,8 +192,9 @@ class SecurityConfig {
                                         HttpStatus.FORBIDDEN,
                                         ErrorCode.PRACTITIONER_ROLE_REQUIRED,
                                         "Accès réservé aux praticiens",
-                                        "Cette ressource est réservée aux praticiens ; un compte"
-                                            + " administrateur n'y a pas accès.")
+                                        ProblemMessages.detail(
+                                            ErrorCode.PRACTITIONER_ROLE_REQUIRED,
+                                            ProblemMessages.localeOf(request)))
                                     : Problems.of(
                                         HttpStatus.FORBIDDEN,
                                         ErrorCode.ADMIN_ROLE_REQUIRED,

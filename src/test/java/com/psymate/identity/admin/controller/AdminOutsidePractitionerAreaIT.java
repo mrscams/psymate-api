@@ -1,8 +1,11 @@
 package com.psymate.identity.admin.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.psymate.identity.admin.AbstractAccountsIT;
 import jakarta.servlet.http.Cookie;
@@ -11,6 +14,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
  * G Q110 : un administrateur n'est pas un praticien (A10). Hors de {@code /api/admin/**}, il ne
@@ -54,6 +58,46 @@ class AdminOutsidePractitionerAreaIT extends AbstractAccountsIT {
   }
 
   @Test
+  void refusalCoversEveryMethodAndPathVariant() throws Exception {
+    UUID admin = admin();
+    String id = UUID.randomUUID().toString();
+    for (MockHttpServletRequestBuilder request :
+        List.of(
+            put("/api/me/profile").contentType(MediaType.APPLICATION_JSON).content("{}"),
+            patch("/api/patients/" + id).contentType(MediaType.APPLICATION_JSON).content("{}"),
+            delete("/api/invoices/" + id),
+            post("/api/me/profile/publish"),
+            get("/api/patients/" + id + "/overview"),
+            get("/api/entries/" + id),
+            // Barre finale : hors de la liste des routes de compte, donc fermé.
+            get("/api/patients/"),
+            get("/api/me/security/"),
+            get("/api/me/preferences/"))) {
+      MvcResult r = mvc.perform(request.with(asAdmin(admin))).andReturn();
+      String route = r.getRequest().getMethod() + " " + r.getRequest().getRequestURI();
+      assertThat(status(r)).as(route).isEqualTo(403);
+      assertThat(code(r)).as(route).isEqualTo("PRACTITIONER_ROLE_REQUIRED");
+    }
+  }
+
+  @Test
+  void refusalIsServedInTheRequestedLanguage() throws Exception {
+    UUID admin = admin();
+    MvcResult english =
+        mvc.perform(get("/api/patients").with(asAdmin(admin)).header("Accept-Language", "en"))
+            .andReturn();
+    assertThat(body(english).path("detail").asString())
+        .isEqualTo(
+            "This resource is restricted to practitioners; an administrator account cannot use"
+                + " it.");
+    MvcResult arabic =
+        mvc.perform(get("/api/patients").with(asAdmin(admin)).header("Accept-Language", "ar"))
+            .andReturn();
+    assertThat(code(arabic)).isEqualTo("PRACTITIONER_ROLE_REQUIRED");
+    assertThat(body(arabic).path("detail").asString()).contains("للممارسين");
+  }
+
+  @Test
   void administratorCannotCreateAPatient() throws Exception {
     UUID admin = admin();
     MvcResult r =
@@ -79,6 +123,25 @@ class AdminOutsidePractitionerAreaIT extends AbstractAccountsIT {
       MvcResult r = mvc.perform(get(route).with(asAdmin(admin))).andReturn();
       assertThat(status(r)).as(route).isEqualTo(200);
     }
+    // Écriture de ses préférences d'affichage : traitée par le contrôleur, pas refusée par le rôle.
+    MvcResult preferences =
+        mvc.perform(
+                patch("/api/me/preferences")
+                    .with(asAdmin(admin))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{}"))
+            .andReturn();
+    assertThat(status(preferences)).isNotEqualTo(403);
+  }
+
+  @Test
+  void aPrincipalWithoutAnyAuthorityIsNotAnAdministrator() throws Exception {
+    // Beaucoup de tests construisent un praticien sans autorité : la règle refuse le rôle admin,
+    // elle n'exige pas un rôle praticien.
+    UUID practitioner = practitioner("Dr Sans Autorité", "approved");
+    MvcResult r =
+        mvc.perform(get("/api/patients").with(as(practitioner, null, "approved"))).andReturn();
+    assertThat(status(r)).isEqualTo(200);
   }
 
   @Test

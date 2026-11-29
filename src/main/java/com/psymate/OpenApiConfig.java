@@ -105,9 +105,10 @@ class OpenApiConfig {
       `/api/me/export*` et `/api/public/**`. Un compte dont l'e-mail n'est pas confirmé reçoit 403 \
       EMAIL_NOT_CONFIRMED hors `/api/auth/*`. Les routes `/api/admin/**` exigent le rôle admin (403 \
       ADMIN_ROLE_REQUIRED) et la double authentification active (403 TWO_FACTOR_REQUIRED). Un \
-      compte administrateur n'est pas un praticien : hors `/api/admin/**`, il n'a accès qu'à \
-      `/api/auth/*`, `/api/me/security`, `/api/me/sessions/*`, `/api/me/2fa/*` et \
-      `/api/me/preferences` ; toute autre route lui répond 403 PRACTITIONER_ROLE_REQUIRED. Un \
+      compte administrateur n'est pas un praticien : hors `/api/admin/**` et des routes publiques \
+      ci-dessus, sa session n'ouvre que `/api/auth/*`, `/api/me/security`, `/api/me/sessions/*`, \
+      `/api/me/2fa/*` et `/api/me/preferences` ; toute autre route lui répond 403 \
+      PRACTITIONER_ROLE_REQUIRED. Un \
       compte suspendu n'a pas de session : `POST /api/me/appeal` et `/api/me/export` l'identifient \
       par `{email, password, otp?}` dans le corps (202 `{otpRequired: true}` quand le code 2FA \
       manque).
@@ -232,7 +233,6 @@ class OpenApiConfig {
     }
   }
 
-  /** Ajoute la réponse, ou complète la description d'une réponse déjà déclarée par l'opération. */
   /**
    * Routes de compte qu'un administrateur garde hors de /api/admin/** (G Q110) : même liste que
    * {@code SecurityConfig.ADMIN_ACCOUNT_ROUTES} du module identity, hors /api/auth/** traité à
@@ -245,6 +245,7 @@ class OpenApiConfig {
         || path.startsWith("/api/me/2fa/");
   }
 
+  /** Ajoute la réponse, ou complète la description d'une réponse déjà déclarée par l'opération. */
   private static void merge(ApiResponses responses, String status, String description) {
     ApiResponse existing = responses.get(status);
     if (existing == null) {

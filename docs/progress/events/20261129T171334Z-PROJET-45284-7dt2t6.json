@@ -1,0 +1,11 @@
+{
+  "at": "2026-11-29T17:13:34.851Z",
+  "task": "PROJET",
+  "agent": "claude",
+  "status": "merged",
+  "summary": "PR 129 fusionnée (identity, audit H-1 et M-1)",
+  "notes": "Fusionnée par l'utilisateur avant le commit des retouches de revue : celles-ci (cookie d'inscription à plusieurs valeurs, en-tête Set-Cookie de /signup, tests) arrivent avec la PR des constats moyens",
+  "pr": "https://github.com/mrscams/psymate-api/pull/129",
+  "branch": "fix/audit-medium-findings",
+  "checkout": "psymate-api"
+}

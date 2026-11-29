@@ -139,66 +139,79 @@ app:
       # posees avant l autorisation dans la chaine d identity. 10 / h / IP est la valeur de Q24 ;
       # la connexion et les liens recus par e-mail ont une limite plus large (plusieurs praticiens
       # derriere la meme adresse). Les profils local et test les relevent (seed, e2e, tests).
+      # overflow allow : quand la table d une regle est pleine (50 000 demandeurs suivis), un
+      # nouveau demandeur passe sans etre compte au lieu de partager un seau commun, pour que des
+      # adresses innombrables ne ferment pas la connexion ou l inscription a tout le monde.
       auth-register:
         pattern: "/api/auth/{route:register|signup}"
         methods: POST
         key: ip
         limit: 10
         period: 1h
+        overflow: allow
       auth-login:
         pattern: /api/auth/login
         methods: POST
         key: ip
         limit: 30
         period: 5m
+        overflow: allow
       auth-password-reset-request:
         pattern: /api/auth/password-reset/request
         methods: POST
         key: ip
         limit: 10
         period: 1h
+        overflow: allow
       auth-password-reset-confirm:
         pattern: /api/auth/password-reset/confirm
         methods: POST
         key: ip
         limit: 10
         period: 1h
+        overflow: allow
       auth-password-change:
         pattern: /api/auth/password/change
         methods: POST
         key: ip
         limit: 10
         period: 1h
+        overflow: allow
       auth-email-change:
         pattern: /api/auth/email/change
         methods: POST
         key: ip
         limit: 10
         period: 1h
+        overflow: allow
       auth-email-link:
         pattern: "/api/auth/email/{step:confirm|resend}"
         methods: POST
         key: ip
         limit: 30
         period: 1h
+        overflow: allow
       me-appeal:
         pattern: /api/me/appeal
         methods: POST
         key: ip
         limit: 10
         period: 1h
+        overflow: allow
       me-export:
         pattern: /api/me/export
         methods: POST
         key: ip
         limit: 10
         period: 1h
+        overflow: allow
       # Demandes de reinitialisation par adresse e-mail normalisee, que le compte existe ou non
       # (fiche 26, Q24 : 3 / h / e-mail). Cle fournie par AuthService : pas de motif, pas de filtre.
       auth-password-reset-address:
         key: value
         limit: 3
         period: 1h
+        overflow: allow
   auth:
     session-default: 12h
     session-remember-me: 30d

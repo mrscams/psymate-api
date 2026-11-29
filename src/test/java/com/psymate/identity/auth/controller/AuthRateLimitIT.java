@@ -190,6 +190,54 @@ class AuthRateLimitIT extends AbstractLoginIT {
         .isEqualTo(204);
   }
 
+  /**
+   * Second plafond, relu en base : trois liens déjà créés dans l'heure pour ce compte, et un
+   * compteur en mémoire qui n'en sait rien (redémarrage, autre instance, table saturée). La demande
+   * répond 202 comme pour une adresse inconnue, sans rien envoyer ni invalider.
+   */
+  @Test
+  void theResetCapHoldsWhenTheInMemoryCounterKnowsNothing() throws Exception {
+    String email = account();
+    UUID id = idOf(email);
+    for (int i = 0; i < 3; i++) {
+      jdbc.update(
+          "insert into auth_token (id, practitioner_id, kind, token_hash, expires_at, created_at)"
+              + " values (?, ?, 'password_reset', ?, now() + interval '30 minutes', now())",
+          UUID.randomUUID(),
+          id,
+          "hash-" + UUID.randomUUID());
+    }
+
+    assertThat(requestReset(email, freshIp()).getResponse().getStatus()).isEqualTo(202);
+
+    assertThat(resetTokens(email)).isEqualTo(3);
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from auth_token where practitioner_id = ?"
+                    + " and kind = 'password_reset' and consumed_at is null",
+                Integer.class,
+                id))
+        .isEqualTo(3);
+  }
+
+  @Test
+  void theLinksReceivedByEmailShareOneCapPerAddress() throws Exception {
+    String ip = freshIp();
+    Map<String, Object> bogus = Map.of("token", "jeton-qui-n-existe-pas");
+    for (int i = 0; i < 15; i++) {
+      assertThat(post("/api/auth/email/confirm", bogus, null, ip).getResponse().getStatus())
+          .isNotEqualTo(429);
+      assertThat(
+              post("/api/auth/email/resend", Map.of("email", unknownEmail()), null, ip)
+                  .getResponse()
+                  .getStatus())
+          .isNotEqualTo(429);
+    }
+
+    assertRateLimited(post("/api/auth/email/confirm", bogus, null, ip));
+    assertRateLimited(post("/api/auth/email/resend", Map.of("email", unknownEmail()), null, ip));
+  }
+
   @Test
   void resetRequestsForAnUnknownAddressAreCappedTheSameWay() throws Exception {
     String email = unknownEmail();

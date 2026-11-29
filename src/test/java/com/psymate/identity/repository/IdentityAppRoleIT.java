@@ -1,6 +1,7 @@
 package com.psymate.identity.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -9,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.psymate.identity.api.CurrentPractitioner;
+import com.psymate.identity.audit.AppendOnlyRoleCheck;
 import com.psymate.identity.model.DocumentAccessLog;
 import com.psymate.identity.model.SecurityEvent;
 import com.psymate.identity.model.VerificationDecision;
@@ -43,6 +45,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -73,6 +76,12 @@ class IdentityAppRoleIT {
   @Test
   void theApplicationRoleCannotRewriteSecurityEvents() {
     assertThat(securityEvents.currentRoleCanRewriteSecurityEvents()).isFalse();
+    // Le garde de démarrage, rejoué comme hors développement : ce rôle démarre.
+    MockEnvironment production = new MockEnvironment();
+    production.setActiveProfiles("prod");
+    assertThatCode(
+            () -> new AppendOnlyRoleCheck(production, securityEvents).afterSingletonsInstantiated())
+        .doesNotThrowAnyException();
   }
 
   private static final String PASSWORD = "Zebre-Tournesol-42";

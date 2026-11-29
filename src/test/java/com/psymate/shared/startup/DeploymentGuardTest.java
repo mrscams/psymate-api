@@ -30,7 +30,8 @@ class DeploymentGuardTest {
   @Test
   void aPublishedCryptoKeyStopsTheStartupOutsideLocalAndTest() {
     for (String key : new String[] {LOCAL_KEY, TEST_KEY, "  " + LOCAL_KEY + " "}) {
-      assertThatThrownBy(() -> new DeploymentGuard(profile("prod"), key, "un-secret-propre"))
+      assertThatThrownBy(
+              () -> new DeploymentGuard(profile("prod"), key, "un-secret-propre", "framework"))
           .isInstanceOf(IllegalStateException.class)
           .hasMessageContaining("app.crypto.key")
           // Le message nomme la propriété, jamais la valeur.
@@ -40,34 +41,78 @@ class DeploymentGuardTest {
 
   @Test
   void thePublishedBookingSecretStopsTheStartupOutsideLocalAndTest() {
-    assertThatThrownBy(() -> new DeploymentGuard(profile("prod"), OWN_KEY, EXAMPLE_SECRET))
+    assertThatThrownBy(
+            () -> new DeploymentGuard(profile("prod"), OWN_KEY, EXAMPLE_SECRET, "framework"))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("app.booking.hash-secret")
         .hasMessageNotContaining(EXAMPLE_SECRET);
     // Aucun profil du tout, ou le profil cli seul : même refus.
-    assertThatThrownBy(() -> new DeploymentGuard(profile(), LOCAL_KEY, EXAMPLE_SECRET))
+    assertThatThrownBy(() -> new DeploymentGuard(profile(), LOCAL_KEY, EXAMPLE_SECRET, "framework"))
         .hasMessageContaining("app.crypto.key")
         .hasMessageContaining("app.booking.hash-secret");
-    assertThatThrownBy(() -> new DeploymentGuard(profile("cli"), LOCAL_KEY, "un-secret-propre"))
+    assertThatThrownBy(
+            () -> new DeploymentGuard(profile("cli"), LOCAL_KEY, "un-secret-propre", "framework"))
         .isInstanceOf(IllegalStateException.class);
   }
 
   @Test
   void developmentValuesAreAcceptedInLocalAndTestOnly() {
-    assertThatCode(() -> new DeploymentGuard(profile("local"), LOCAL_KEY, EXAMPLE_SECRET))
+    assertThatCode(
+            () -> new DeploymentGuard(profile("local"), LOCAL_KEY, EXAMPLE_SECRET, "framework"))
         .doesNotThrowAnyException();
-    assertThatCode(() -> new DeploymentGuard(profile("test"), TEST_KEY, EXAMPLE_SECRET))
+    assertThatCode(
+            () -> new DeploymentGuard(profile("test"), TEST_KEY, EXAMPLE_SECRET, "framework"))
         .doesNotThrowAnyException();
-    assertThatCode(() -> new DeploymentGuard(profile("local", "cli"), LOCAL_KEY, EXAMPLE_SECRET))
+    assertThatCode(
+            () ->
+                new DeploymentGuard(
+                    profile("local", "cli"), LOCAL_KEY, EXAMPLE_SECRET, "framework"))
         .doesNotThrowAnyException();
   }
 
   @Test
   void valuesOfTheEnvironmentItselfAreAccepted() {
-    assertThatCode(() -> new DeploymentGuard(profile("prod"), OWN_KEY, "un-secret-propre"))
+    assertThatCode(
+            () -> new DeploymentGuard(profile("prod"), OWN_KEY, "un-secret-propre", "framework"))
         .doesNotThrowAnyException();
     assertThat(DeploymentGuard.publishedSecrets(OWN_KEY, "un-secret-propre")).isEmpty();
     assertThat(DeploymentGuard.publishedSecrets(null, null)).isEmpty();
+  }
+
+  @Test
+  void aDevelopmentProfileMixedWithAnotherDoesNotLiftTheGuard() {
+    assertThatThrownBy(
+            () -> new DeploymentGuard(profile("prod", "local"), LOCAL_KEY, EXAMPLE_SECRET, "none"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("app.crypto.key");
+    assertThatThrownBy(
+            () ->
+                new DeploymentGuard(profile("test", "prod"), TEST_KEY, "un-secret-propre", "none"))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(DeploymentGuard.isDevelopment(profile("local"))).isTrue();
+    assertThat(DeploymentGuard.isDevelopment(profile("local", "cli"))).isTrue();
+    assertThat(DeploymentGuard.isDevelopment(profile("test"))).isTrue();
+    assertThat(DeploymentGuard.isDevelopment(profile("cli"))).isFalse();
+    assertThat(DeploymentGuard.isDevelopment(profile())).isFalse();
+    assertThat(DeploymentGuard.isDevelopment(profile("prod", "local"))).isFalse();
+  }
+
+  @Test
+  void theForwardedHeadersStrategyMustBeChosenOutsideDevelopment() {
+    for (String unset : new String[] {null, "", "  "}) {
+      assertThatThrownBy(
+              () -> new DeploymentGuard(profile("prod"), OWN_KEY, "un-secret-propre", unset))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("server.forward-headers-strategy");
+    }
+    for (String chosen : new String[] {"framework", "native", "none"}) {
+      assertThatCode(
+              () -> new DeploymentGuard(profile("prod"), OWN_KEY, "un-secret-propre", chosen))
+          .doesNotThrowAnyException();
+    }
+    // En développement, rien n'est exigé.
+    assertThatCode(() -> new DeploymentGuard(profile("local"), LOCAL_KEY, EXAMPLE_SECRET, null))
+        .doesNotThrowAnyException();
   }
 
   /** application.yml lui-même : sans profil, aucun secret de développement n'est fourni. */

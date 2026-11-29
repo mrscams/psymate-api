@@ -221,7 +221,11 @@ public class LoginService {
           row.id(),
           "locked",
           ip,
-          "{\"failures\":" + state.failures() + ",\"until\":\"" + state.lockedUntil() + "\"}",
+          "{\"scope\":\"account\",\"failures\":"
+              + state.failures()
+              + ",\"until\":\""
+              + state.lockedUntil()
+              + "\"}",
           now);
     }
     return nowLocked
@@ -247,7 +251,12 @@ public class LoginService {
             row.id(),
             "locked",
             ip,
-            "{\"failures\":" + state.failures() + ",\"until\":\"" + state.lockedUntil() + "\"}",
+            // scope source : seule l'adresse fautive est verrouillée, pas le compte.
+            "{\"scope\":\"source\",\"failures\":"
+                + state.failures()
+                + ",\"until\":\""
+                + state.lockedUntil()
+                + "\"}",
             now);
       }
     }

@@ -8,13 +8,12 @@ import static org.mockito.Mockito.when;
 
 import com.psymate.identity.repository.SecurityEventJpaRepository;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.mock.env.MockEnvironment;
 
 /**
- * Audit de novembre 2026, M-8 : hors des profils local et test, l'application s'arrête si son rôle
- * PostgreSQL peut réécrire le journal. La lecture du privilège elle-même est vérifiée contre une
- * vraie base par IdentityAppRoleIT (rôle applicatif) et IdentityPersistenceIT (propriétaire).
+ * Audit de novembre 2026, M-8 : hors développement, le démarrage s'arrête si le rôle PostgreSQL de
+ * l'application peut réécrire le journal. Le contrôle est rejoué contre une vraie base par
+ * IdentityAppRoleIT (rôle applicatif) et IdentityPersistenceIT (propriétaire).
  */
 class AppendOnlyRoleCheckTest {
 
@@ -27,11 +26,12 @@ class AppendOnlyRoleCheckTest {
   }
 
   @Test
-  void anOwnerRoleStopsTheApplicationOutsideLocalAndTest() {
+  void anOwnerRoleStopsTheStartupOutsideDevelopment() {
     when(events.currentRoleCanRewriteSecurityEvents()).thenReturn(true);
 
-    for (String[] profiles : new String[][] {{"prod"}, {"prod", "cli"}, {}}) {
-      assertThatThrownBy(() -> check(profiles).run(new DefaultApplicationArguments()))
+    for (String[] profiles :
+        new String[][] {{"prod"}, {"prod", "cli"}, {}, {"prod", "local"}, {"cli"}}) {
+      assertThatThrownBy(() -> check(profiles).afterSingletonsInstantiated())
           .isInstanceOf(IllegalStateException.class)
           .hasMessageContaining("security_event")
           .hasMessageContaining("spring.flyway.user");
@@ -42,15 +42,14 @@ class AppendOnlyRoleCheckTest {
   void theApplicationRoleStarts() {
     when(events.currentRoleCanRewriteSecurityEvents()).thenReturn(false);
 
-    assertThatCode(() -> check("prod").run(new DefaultApplicationArguments()))
-        .doesNotThrowAnyException();
+    assertThatCode(() -> check("prod").afterSingletonsInstantiated()).doesNotThrowAnyException();
   }
 
   @Test
-  void localAndTestAreNotChecked() throws Exception {
-    check("local").run(new DefaultApplicationArguments());
-    check("test").run(new DefaultApplicationArguments());
-    check("local", "cli").run(new DefaultApplicationArguments());
+  void developmentIsNotChecked() {
+    check("local").afterSingletonsInstantiated();
+    check("test").afterSingletonsInstantiated();
+    check("local", "cli").afterSingletonsInstantiated();
 
     verifyNoInteractions(events);
   }

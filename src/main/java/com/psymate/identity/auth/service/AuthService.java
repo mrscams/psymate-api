@@ -72,6 +72,11 @@ public class AuthService {
   static final Duration RESET_TTL = Duration.ofMinutes(30);
   static final Duration CONFIRM_TTL = Duration.ofHours(24);
 
+  /** Demandes de réinitialisation servies par compte et par heure (fiche 26, G Q24). */
+  static final int RESET_MAX_PER_WINDOW = 3;
+
+  static final Duration RESET_WINDOW = Duration.ofHours(1);
+
   /** Règle de {@code app.rate-limits.rules} : demandes de réinitialisation par adresse. */
   static final String RESET_ADDRESS_RULE = "auth-password-reset-address";
 
@@ -616,6 +621,14 @@ public class AuthService {
     }
     PractitionerRow p = found.get();
     Instant now = clock.instant();
+    // Second plafond, relu en base : il tient si le compteur en mémoire est vide (redémarrage,
+    // autre instance) ou saturé. Silencieux, comme pour une adresse inconnue : rien n'est envoyé
+    // et le lien en cours reste valable.
+    if (tokens.countCreatedSince(
+            p.id(), KIND_PASSWORD_RESET, Timestamps.utc(now.minus(RESET_WINDOW)))
+        >= RESET_MAX_PER_WINDOW) {
+      return;
+    }
     String token = newToken();
     tokens.consumeActive(p.id(), KIND_PASSWORD_RESET, Timestamps.utc(now));
     tokens.save(

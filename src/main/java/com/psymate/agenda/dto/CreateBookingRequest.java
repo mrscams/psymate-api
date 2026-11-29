@@ -1,5 +1,6 @@
 package com.psymate.agenda.dto;
 
+import com.psymate.shared.validation.BoundedPattern;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
@@ -59,10 +60,14 @@ public record CreateBookingRequest(
                     + " lien de vérification y est envoyé.",
             format = "email",
             maxLength = 320,
+            pattern = GuestRequest.EMAIL,
             example = "sara.benali@example.test")
         @NotBlank
         @Size(max = 320)
-        @Pattern(regexp = GuestRequest.EMAIL, message = GuestRequest.INVALID_FORMAT)
+        @BoundedPattern(
+            regexp = GuestRequest.EMAIL,
+            max = 320,
+            message = GuestRequest.INVALID_FORMAT)
         String email,
     @Schema(
             description =
@@ -70,9 +75,13 @@ public record CreateBookingRequest(
                     + " tiret, parenthèses, au moins un chiffre (INVALID_FORMAT sinon) ; chaîne"
                     + " vide : aucun téléphone.",
             maxLength = 30,
+            pattern = GuestRequest.PHONE,
             example = "+33 6 12 34 56 78")
         @Size(max = 30)
-        @Pattern(regexp = GuestRequest.PHONE, message = GuestRequest.INVALID_FORMAT)
+        @BoundedPattern(
+            regexp = GuestRequest.PHONE,
+            max = 30,
+            message = GuestRequest.INVALID_FORMAT)
         String phone,
     @Schema(
             description = "Langue des e-mails envoyés au demandeur. Défaut : fr.",

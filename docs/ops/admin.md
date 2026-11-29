@@ -59,6 +59,8 @@ Le mot de passe affiché est à usage unique : le compte porte `security.mustCha
 
 Tant que la 2FA n'est pas active, `/api/admin/**` répond `403 TWO_FACTOR_REQUIRED`.
 
+Un administrateur n'est pas un praticien (G Q110) : hors de `/api/admin/**`, il n'a accès qu'à ses routes de compte (`/api/auth/**`, `/api/me/security`, `/api/me/sessions/**`, `/api/me/2fa/**`, `/api/me/preferences`). Toute autre route (patients, agenda, facturation, fiche de l'annuaire…) lui répond `403 PRACTITIONER_ROLE_REQUIRED`. Dans le web, il arrive sur `/admin` et garde la page « Compte et sécurité ». Une personne qui est à la fois praticienne et administratrice a deux comptes, avec deux adresses.
+
 ## Activation de la 2FA (obligatoire)
 
 Avec la session de l'étape 3 :

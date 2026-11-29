@@ -111,8 +111,9 @@ class ContractIT {
     // 0.17.1 = audit de novembre 2026, H-1 : le lien de confirmation n'ouvre une session que dans
     // le navigateur de l'inscription (cookie PSYMATE_REGISTRATION) ; 0.17.2 = audit de novembre
     // 2026, M-3, M-6, M-7 : réponses 429 des routes de compte, 403 ACCOUNT_NOT_APPROVED à l'envoi
-    // d'une facture, export suivi par la session et liens d'une heure.
-    assertThat(contractVersion).isEqualTo("0.17.2");
+    // d'une facture, export suivi par la session et liens d'une heure ; 0.17.3 = G Q110 : 403
+    // PRACTITIONER_ROLE_REQUIRED pour un compte administrateur hors de ses routes de compte.
+    assertThat(contractVersion).isEqualTo("0.17.3");
     assertThat(info.get("title")).isEqualTo("PsyMate API");
   }
 

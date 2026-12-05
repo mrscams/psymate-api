@@ -1,0 +1,11 @@
+{
+  "at": "2026-12-05T13:39:56.417Z",
+  "task": "PROJET",
+  "agent": "claude",
+  "status": "merged",
+  "summary": "PR 133 fusionnée : listes d administration paginées par numéro de page avec total (G Q111, contrat 0.18.0)",
+  "notes": "Fusion par squash f9d814f ; tag contract-v0.18.0 posé sur f9d814f et poussé ; le test PAGE_WITH_CURSOR du journal, poussé après la fusion, arrive dans cette PR",
+  "next": "psymate-web 165 (pagination 1 2 3 … N)",
+  "branch": "main",
+  "checkout": "psymate-api"
+}

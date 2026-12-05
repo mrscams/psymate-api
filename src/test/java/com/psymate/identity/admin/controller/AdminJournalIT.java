@@ -379,6 +379,13 @@ class AdminJournalIT extends AbstractAccountsIT {
     MvcResult zero = journal(s.suspender(), "?page=-1");
     assertThat(status(zero)).isEqualTo(422);
     assertThat(body(zero).path("errors").get(0).path("code").asString()).isEqualTo("INVALID_PAGE");
+    String cursor =
+        body(journal(s.suspender(), "?" + practitioner + "&limit=1")).path("nextCursor").asString();
+    MvcResult both = journal(s.suspender(), "?page=2&cursor=" + cursor);
+    assertThat(status(both)).isEqualTo(422);
+    assertThat(body(both).path("errors").get(0).path("field").asString()).isEqualTo("page");
+    assertThat(body(both).path("errors").get(0).path("code").asString())
+        .isEqualTo("PAGE_WITH_CURSOR");
   }
 
   // ---- confidentialité

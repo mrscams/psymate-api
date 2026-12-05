@@ -26,9 +26,11 @@ public record LinkDto(
         UUID targetId,
     @Schema(
             description =
-                "Code du type de lien (triggers, caused_by, worsens, relieves, co_occurs,"
-                    + " follows, part_of, treats). Toujours le code du sens source vers cible,"
-                    + " jamais un type passif.",
+                "Code du type de lien : triggers, treats, worsens, relieves ou co_occurs."
+                    + " Toujours le code du sens source vers cible, jamais un type passif. Un"
+                    + " lien ancien peut porter un type retiré de la saisie (caused_by, follows,"
+                    + " part_of, G Q112), absent de GET /api/vocabulary/link-types : label et"
+                    + " sentence restent renseignés.",
             example = "triggers")
         String linkType,
     @Schema(
@@ -36,6 +38,7 @@ public record LinkDto(
                 "Verbe du lien vu depuis l'entrée de référence, dans la langue de la requête :"
                     + " le libellé direct si elle est la source, le libellé inverse si elle est"
                     + " la cible d'un type dirigé (par exemple « déclenche » ou « déclenché"
+                    + " par »). Renseigné aussi pour un type retiré (par exemple « est causé"
                     + " par »).",
             example = "déclenche")
         String label,

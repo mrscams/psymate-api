@@ -10,8 +10,8 @@ Poser, en moins de dix secondes, un lien typé et orienté entre deux entrées d
 ## Route & module
 - Ouverture : depuis le graphe (clic droit / bouton « Lier » sur un nœud), la timeline (menu d'une entrée) ou la barre de commande (`/lier`). Route enfant `/patients/{id}/graphe?lier={entryId}` pour rendre l'état partageable.
 - API : `POST /api/patients/{id}/links` `{ sourceId, targetId, type, rationale? }` → `201` avec le lien ; `PATCH` pour changer le type ou le sens ; `DELETE` → soft delete (visible dans l'historique des versions).
-- Types V1 (`link_type` enum) : `triggers`, `triggered_by`, `worsens`, `worsened_by`, `relieves`, `co_occurs`, `follows`, `part_of`, `treated_by`. `triggered_by` / `worsened_by` sont des **vues inversées** de `triggers` / `worsens` : le serveur stocke toujours la forme active et le sens source→cible.
-- Règles de compatibilité (validées côté serveur, grisées côté client) : `treated_by` uniquement depuis une entrée de type `medication` ; `part_of` cible une `situation` ou une `session` ; `co_occurs` est symétrique (pas de flèche).
+- Types V1 (G Q112, cinq types ; source de vérité : `GET /api/vocabulary/link-types`) : `triggers`, `treats`, `worsens`, `relieves`, `co_occurs` (« lié à », le lien neutre, en dernier). « déclenché par », « aggravé par », « soulagé par » et « traité par » sont des **vues inversées** : le serveur stocke toujours la forme active et le sens source→cible. `caused_by`, `follows` et `part_of` ne sont plus proposés ni acceptés (`422 UNKNOWN_LINK_TYPE`) ; un lien ancien de ces types reste affiché, et peut être supprimé ou changé vers un type proposé.
+- Règles de compatibilité (validées côté serveur, grisées côté client) : `treats` uniquement depuis une entrée de type `medication` ; `co_occurs` est symétrique (pas de flèche).
 
 ## Structure
 1. **Fond** : le graphe du patient assombri (overlay `rgba(30,38,51,.45)`), nœud source mis en évidence.

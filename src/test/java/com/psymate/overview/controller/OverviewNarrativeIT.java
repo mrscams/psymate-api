@@ -247,8 +247,7 @@ class OverviewNarrativeIT extends OverviewSupport {
         daysAgo(9),
         "clinical",
         List.of(
-            Map.of(
-                "targetId", event.toString(), "linkType", "caused_by", "direction", "outgoing")));
+            Map.of("targetId", event.toString(), "linkType", "triggers", "direction", "incoming")));
     assertThat(text(overview())).doesNotContain("pas encore été commenté");
   }
 

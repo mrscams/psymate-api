@@ -27,10 +27,11 @@ public record CreateLinkRequest(
         UUID targetId,
     @Schema(
             description =
-                "Code du type de lien, parmi ceux de GET /api/vocabulary/link-types (par exemple"
-                    + " triggers, caused_by, worsens, relieves, co_occurs, follows, part_of,"
-                    + " treats). Le type doit être autorisé pour le couple (type de l'entrée"
-                    + " source, type de l'entrée cible).",
+                "Code du type de lien, parmi ceux de GET /api/vocabulary/link-types : triggers,"
+                    + " treats, worsens, relieves ou co_occurs. Un type retiré (caused_by,"
+                    + " follows, part_of, G Q112) est refusé : 422 UNKNOWN_LINK_TYPE. Le type"
+                    + " doit être autorisé pour le couple (type de l'entrée source, type de"
+                    + " l'entrée cible).",
             example = "triggers")
         @NotBlank
         String linkType,

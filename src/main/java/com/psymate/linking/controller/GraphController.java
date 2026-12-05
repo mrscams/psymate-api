@@ -101,7 +101,7 @@ class GraphController {
             "VALIDATION_FAILED avec errors[] {field, code, message}, une entrée par paramètre"
                 + " fautif ; codes de champ : OUT_OF_RANGE (depth hors de 1 à 3), INVALID_TIME"
                 + " (from postérieur à to), INVALID_VALUE (linkTypes contient un code absent du"
-                + " catalogue ou inactif) ; DIFFERENT_PATIENT (root : entrée d'un autre patient du"
+                + " catalogue) ; DIFFERENT_PATIENT (root : entrée d'un autre patient du"
                 + " même praticien).",
         content =
             @Content(
@@ -138,8 +138,9 @@ class GraphController {
       @Parameter(
               description =
                   "Codes de types de liens suivis, parmi ceux de GET /api/vocabulary/link-types :"
-                      + " liste séparée par des virgules ou paramètre répété. Absent : tous les"
-                      + " types.",
+                      + " liste séparée par des virgules ou paramètre répété. Les types retirés"
+                      + " de la saisie (caused_by, follows, part_of) restent admis ici, pour"
+                      + " filtrer d'anciens liens. Absent : tous les types, retirés compris.",
               example = "triggers,worsens")
           @RequestParam(required = false)
           List<String> linkTypes,

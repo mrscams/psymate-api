@@ -14,7 +14,6 @@ import com.psymate.linking.model.LinkException;
 import com.psymate.linking.repository.GraphRepository;
 import com.psymate.patients.api.PatientOwnershipGuard;
 import com.psymate.vocabulary.api.LinkTypeCatalog;
-import com.psymate.vocabulary.api.LinkTypeView;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -138,15 +137,15 @@ public class GraphQueryService {
     }
     List<String> types = new ArrayList<>();
     if (query.linkTypes() != null && !query.linkTypes().isEmpty()) {
-      Set<String> known = new HashSet<>();
-      catalog.activeLinkTypes().stream().map(LinkTypeView::code).forEach(known::add);
       boolean unknown = false;
       for (String raw : query.linkTypes()) {
         String code = raw == null ? "" : raw.strip();
         if (code.isEmpty()) {
           continue;
         }
-        if (known.contains(code)) {
+        // Lecture : un type retiré de la saisie (G Q112) reste un filtre valide, d'anciens liens le
+        // portent encore.
+        if (catalog.findByCode(code).isPresent()) {
           types.add(code);
         } else {
           unknown = true;

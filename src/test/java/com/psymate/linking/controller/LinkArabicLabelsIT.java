@@ -180,6 +180,6 @@ class LinkArabicLabelsIT {
             .getContentAsString(StandardCharsets.UTF_8);
     List<String> frenchCodes = JsonPath.read(french, "$.allowedLinkTypes[*].code");
     List<String> frenchLabels = JsonPath.read(french, "$.allowedLinkTypes[*].label");
-    assertThat(frenchLabels.get(frenchCodes.indexOf("co_occurs"))).isEqualTo("survient avec");
+    assertThat(frenchLabels.get(frenchCodes.indexOf("co_occurs"))).isEqualTo("lié à");
   }
 }

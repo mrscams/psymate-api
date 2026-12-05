@@ -356,7 +356,7 @@ class VocabularyPersistenceIT {
   void activeLinkTypesExposeTheTextArraysAsNonEmptyLists() {
     List<LinkTypeView> types = linkTypes.activeLinkTypes();
 
-    assertThat(types).hasSize(8);
+    assertThat(types).hasSize(5);
     assertThat(types).extracting(LinkTypeView::sortOrder).isSortedAccordingTo(Integer::compareTo);
     assertThat(types)
         .allSatisfy(
@@ -373,6 +373,15 @@ class VocabularyPersistenceIT {
     assertThat(String.join(",", first.allowedSourceTypes())).isEqualTo(sql);
     assertThat(linkTypes.findByCode(first.code())).contains(first);
     assertThat(linkTypes.findByCode("inconnu")).isEmpty();
+    // G Q112 : un type retiré n'est plus proposé, mais findByCode le lit encore (liens anciens).
+    assertThat(types).extracting(LinkTypeView::code).doesNotContain("caused_by");
+    assertThat(linkTypes.findByCode("caused_by"))
+        .hasValueSatisfying(
+            t -> {
+              assertThat(t.labelFr()).isEqualTo("est causé par");
+              assertThat(t.inverseLabelFr()).isEqualTo("cause");
+              assertThat(t.directed()).isTrue();
+            });
   }
 
   // ---- fusion d'émotion et de tags

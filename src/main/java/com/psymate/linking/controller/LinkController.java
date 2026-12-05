@@ -121,7 +121,8 @@ class LinkController {
                 + " outgoing), OUT_OF_RANGE (rationale de plus de 500 caractères), INVALID_FORMAT"
                 + " (targetId qui n'est pas un UUID) ; SELF_LINK (targetId : même entrée que"
                 + " celle de l'URL) ; DIFFERENT_PATIENT (targetId : entrée d'un autre patient) ;"
-                + " UNKNOWN_LINK_TYPE (linkType absent du catalogue ou inactif) ;"
+                + " UNKNOWN_LINK_TYPE (linkType absent du catalogue ou retiré de la saisie :"
+                + " caused_by, follows, part_of) ;"
                 + " LINK_TYPE_NOT_ALLOWED (linkType interdit pour ce couple de types d'entrées :"
                 + " allowedLinkTypes[] {code, label} liste les types possibles, vide si aucun).",
         content =
@@ -200,7 +201,8 @@ class LinkController {
         responseCode = "422",
         description =
             "VALIDATION_FAILED avec errors[] {field, code, message} ; codes de champ : REQUIRED"
-                + " (linkType) ; UNKNOWN_LINK_TYPE (linkType absent du catalogue ou inactif) ;"
+                + " (linkType) ; UNKNOWN_LINK_TYPE (linkType absent du catalogue ou retiré de la"
+                + " saisie : caused_by, follows, part_of) ;"
                 + " LINK_TYPE_NOT_ALLOWED (linkType interdit pour ce couple de types d'entrées :"
                 + " allowedLinkTypes[] {code, label} liste les types possibles, vide si aucun).",
         content =

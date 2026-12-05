@@ -78,7 +78,7 @@ class OverviewProjectionIT extends OverviewSupport {
                     "targetId",
                     licenciement.toString(),
                     "linkType",
-                    "caused_by",
+                    "co_occurs",
                     "direction",
                     "outgoing")));
     feeling("joy", 6, daysAgo(40));
@@ -255,7 +255,8 @@ class OverviewProjectionIT extends OverviewSupport {
     assertThat(doc.read("$.activeSituations[0].title", String.class)).isEqualTo("Licenciement");
     assertThat(doc.read("$.activeSituations[0].since", String.class)).isNotBlank();
     assertThat(doc.read("$.activeSituations[0].linkCount", Integer.class)).isEqualTo(2);
-    // Un lien dans chaque sens (la situation déclenche f1, f2 est causé par la situation).
+    // Un lien dans chaque sens (la situation déclenche f1, f2 est lié à la situation, lien posé
+    // depuis le ressenti).
     assertThat(doc.read("$.activeSituations[0].linkedFeelingCount", Integer.class)).isEqualTo(2);
     assertThat(doc.read("$.activeSituations[0].averageIntensity", Double.class)).isEqualTo(6.0);
     assertThat(doc.read("$.activeSituations[1].entryId", String.class))

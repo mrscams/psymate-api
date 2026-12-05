@@ -1580,7 +1580,7 @@ components:
       description: Nouveau type d'un lien existant ; les extrémités ne changent pas.
       properties:
         linkType:
-          description: Code du nouveau type de lien, parmi ceux de GET /api/vocabulary/link-types ; il doit être autorisé pour le couple de types des deux entrées et différent du type actuel (sinon 409 LINK_EXISTS).
+          description: 'Code du nouveau type de lien, parmi ceux de GET /api/vocabulary/link-types (un type retiré, caused_by, follows ou part_of, est refusé : 422 UNKNOWN_LINK_TYPE) ; il doit être autorisé pour le couple de types des deux entrées et différent du type actuel (sinon 409 LINK_EXISTS).'
           example: worsens
           minLength: 1
           type: string
@@ -1998,7 +1998,7 @@ components:
           pattern: incoming|outgoing
           type: string
         linkType:
-          description: Code du type de lien, parmi ceux de GET /api/vocabulary/link-types (par exemple triggers, caused_by, worsens, relieves, co_occurs, follows, part_of, treats). Le type doit être autorisé pour le couple (type de l'entrée source, type de l'entrée cible).
+          description: 'Code du type de lien, parmi ceux de GET /api/vocabulary/link-types : triggers, treats, worsens, relieves ou co_occurs. Un type retiré (caused_by, follows, part_of, G Q112) est refusé : 422 UNKNOWN_LINK_TYPE. Le type doit être autorisé pour le couple (type de l''entrée source, type de l''entrée cible).'
           example: triggers
           minLength: 1
           type: string
@@ -2776,7 +2776,7 @@ components:
           example: outgoing
           type: string
         linkType:
-          description: 'Code du type de lien. Obligatoire (REQUIRED). Inconnu : UNKNOWN_LINK_TYPE ; non permis pour ce couple d''entrées : LINK_TYPE_NOT_ALLOWED (la réponse porte alors allowedLinkTypes).'
+          description: 'Code du type de lien. Obligatoire (REQUIRED). Inconnu ou retiré de la saisie (caused_by, follows, part_of) : UNKNOWN_LINK_TYPE ; non permis pour ce couple d''entrées : LINK_TYPE_NOT_ALLOWED (la réponse porte alors allowedLinkTypes).'
           example: triggers
           type: string
         targetId:
@@ -3584,7 +3584,7 @@ components:
           format: uuid
           type: string
         linkType:
-          description: Code du type de lien (triggers, caused_by, worsens, relieves, co_occurs, follows, part_of, treats), référentiel GET /api/vocabulary/link-types.
+          description: 'Code du type de lien : triggers, treats, worsens, relieves ou co_occurs (référentiel GET /api/vocabulary/link-types). Un lien ancien peut porter un type retiré de la saisie (caused_by, follows, part_of, G Q112), absent de ce référentiel : l''afficher comme un lien dirigé ordinaire.'
           example: triggers
           type: string
         provenance:
@@ -4461,11 +4461,11 @@ components:
           format: uuid
           type: string
         label:
-          description: 'Verbe du lien vu depuis l''entrée de référence, dans la langue de la requête : le libellé direct si elle est la source, le libellé inverse si elle est la cible d''un type dirigé (par exemple « déclenche » ou « déclenché par »).'
+          description: 'Verbe du lien vu depuis l''entrée de référence, dans la langue de la requête : le libellé direct si elle est la source, le libellé inverse si elle est la cible d''un type dirigé (par exemple « déclenche » ou « déclenché par »). Renseigné aussi pour un type retiré (par exemple « est causé par »).'
           example: déclenche
           type: string
         linkType:
-          description: Code du type de lien (triggers, caused_by, worsens, relieves, co_occurs, follows, part_of, treats). Toujours le code du sens source vers cible, jamais un type passif.
+          description: 'Code du type de lien : triggers, treats, worsens, relieves ou co_occurs. Toujours le code du sens source vers cible, jamais un type passif. Un lien ancien peut porter un type retiré de la saisie (caused_by, follows, part_of, G Q112), absent de GET /api/vocabulary/link-types : label et sentence restent renseignés.'
           example: triggers
           type: string
         provenance:
@@ -4496,7 +4496,7 @@ components:
           type: string
       type: object
     LinkTypeView:
-      description: Type de lien entre deux entrées (huit types), avec la matrice des types d'entrée admis en source et en cible.
+      description: 'Type de lien entre deux entrées, avec la matrice des types d''entrée admis en source et en cible. Cinq types sont proposés à la saisie (G Q112) : triggers, treats, worsens, relieves, co_occurs. Trois types retirés (caused_by, follows, part_of) ne sont plus proposés ni acceptés à l''écriture, mais un lien ancien peut encore en porter un.'
       properties:
         allowedSourceTypes:
           description: Codes des types d'entrée (voir /api/vocabulary/entry-types) admis comme source du lien.
@@ -4512,17 +4512,14 @@ components:
           description: Code stable du type de lien.
           enum:
           - triggers
-          - caused_by
+          - treats
           - worsens
           - relieves
           - co_occurs
-          - follows
-          - part_of
-          - treats
           example: triggers
           type: string
         directed:
-          description: true si le lien a un sens (source vers cible) ; false si symétrique (co_occurs).
+          description: true si le lien a un sens (source vers cible) ; false si symétrique (co_occurs, le lien neutre « lié à »).
           example: true
           type: boolean
         inverseLabelAr:
@@ -7439,7 +7436,7 @@ info:
 
     **Version du contrat** : `info.version` est incrémentée à chaque changement du contrat et un tag `contract-vX.Y.Z` est posé. Les tags regroupent les opérations par contrôleur, dans l'ordre d'usage : identité, dossier clinique, exploration, annuaire, administration.
   title: PsyMate API
-  version: 0.18.0
+  version: 0.19.0
 openapi: 3.1.0
 paths:
   /api/admin/appeals:
@@ -10518,7 +10515,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'VALIDATION_FAILED avec errors[] {field, code, message} ; codes de champ : REQUIRED (targetId, linkType), INVALID_VALUE (direction autre que incoming ou outgoing), OUT_OF_RANGE (rationale de plus de 500 caractères), INVALID_FORMAT (targetId qui n''est pas un UUID) ; SELF_LINK (targetId : même entrée que celle de l''URL) ; DIFFERENT_PATIENT (targetId : entrée d''un autre patient) ; UNKNOWN_LINK_TYPE (linkType absent du catalogue ou inactif) ; LINK_TYPE_NOT_ALLOWED (linkType interdit pour ce couple de types d''entrées : allowedLinkTypes[] {code, label} liste les types possibles, vide si aucun).'
+          description: 'VALIDATION_FAILED avec errors[] {field, code, message} ; codes de champ : REQUIRED (targetId, linkType), INVALID_VALUE (direction autre que incoming ou outgoing), OUT_OF_RANGE (rationale de plus de 500 caractères), INVALID_FORMAT (targetId qui n''est pas un UUID) ; SELF_LINK (targetId : même entrée que celle de l''URL) ; DIFFERENT_PATIENT (targetId : entrée d''un autre patient) ; UNKNOWN_LINK_TYPE (linkType absent du catalogue ou retiré de la saisie : caused_by, follows, part_of) ; LINK_TYPE_NOT_ALLOWED (linkType interdit pour ce couple de types d''entrées : allowedLinkTypes[] {code, label} liste les types possibles, vide si aucun).'
         '429':
           content:
             application/problem+json:
@@ -11732,7 +11729,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'VALIDATION_FAILED avec errors[] {field, code, message} ; codes de champ : REQUIRED (linkType) ; UNKNOWN_LINK_TYPE (linkType absent du catalogue ou inactif) ; LINK_TYPE_NOT_ALLOWED (linkType interdit pour ce couple de types d''entrées : allowedLinkTypes[] {code, label} liste les types possibles, vide si aucun).'
+          description: 'VALIDATION_FAILED avec errors[] {field, code, message} ; codes de champ : REQUIRED (linkType) ; UNKNOWN_LINK_TYPE (linkType absent du catalogue ou retiré de la saisie : caused_by, follows, part_of) ; LINK_TYPE_NOT_ALLOWED (linkType interdit pour ce couple de types d''entrées : allowedLinkTypes[] {code, label} liste les types possibles, vide si aucun).'
         '429':
           content:
             application/problem+json:
@@ -14548,7 +14545,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'VALIDATION_FAILED avec errors[] {field, code, message}, un par champ. Codes : REQUIRED, OUT_OF_RANGE (intensité hors 0 à 10, plus de 20 liens), INVALID_VALUE (session.modality, type, status, visibility, occurred.precision, links[i].direction), INVALID_FORMAT (date ou UUID illisible), INVALID_TIME (occurred.to avant occurred.from), UNKNOWN_EMOTION (feeling.emotionCode), UNKNOWN_TAG (tags[i]), UNKNOWN_FIELD (authorType ou submissionId envoyé), DETAIL_NOT_ALLOWED (feeling, medication ou session d''un autre type), NOT_ALLOWED_ON_CREATE (title, body, tags, links, session.durationMin sur une séance), SESSION_NOT_ALLOWED (sessionId sur une séance). Liens refusés (champ links[i].linkType ou links[i].targetId, allowedLinkTypes = liste de codes de type, ex. ["caused_by","co_occurs"], pour LINK_TYPE_NOT_ALLOWED) : ENTRY_NOT_FOUND, SELF_LINK, DIFFERENT_PATIENT, UNKNOWN_LINK_TYPE, LINK_TYPE_NOT_ALLOWED, LINK_EXISTS, ENTRY_ARCHIVED. Codes portés par le code racine, errors[0].field renseigné : SESSION_REQUIRED et SESSION_INVALID (sessionId), INVALID_TIME (occurred : période sans libellé ou sans fin, phase de vie inconnue ou patient sans date de naissance).'
+          description: 'VALIDATION_FAILED avec errors[] {field, code, message}, un par champ. Codes : REQUIRED, OUT_OF_RANGE (intensité hors 0 à 10, plus de 20 liens), INVALID_VALUE (session.modality, type, status, visibility, occurred.precision, links[i].direction), INVALID_FORMAT (date ou UUID illisible), INVALID_TIME (occurred.to avant occurred.from), UNKNOWN_EMOTION (feeling.emotionCode), UNKNOWN_TAG (tags[i]), UNKNOWN_FIELD (authorType ou submissionId envoyé), DETAIL_NOT_ALLOWED (feeling, medication ou session d''un autre type), NOT_ALLOWED_ON_CREATE (title, body, tags, links, session.durationMin sur une séance), SESSION_NOT_ALLOWED (sessionId sur une séance). Liens refusés (champ links[i].linkType ou links[i].targetId, allowedLinkTypes = liste de codes de type, ex. ["triggers","co_occurs"], pour LINK_TYPE_NOT_ALLOWED) : ENTRY_NOT_FOUND, SELF_LINK, DIFFERENT_PATIENT, UNKNOWN_LINK_TYPE, LINK_TYPE_NOT_ALLOWED, LINK_EXISTS, ENTRY_ARCHIVED. Codes portés par le code racine, errors[0].field renseigné : SESSION_REQUIRED et SESSION_INVALID (sessionId), INVALID_TIME (occurred : période sans libellé ou sans fin, phase de vie inconnue ou patient sans date de naissance).'
         '429':
           content:
             application/problem+json:
@@ -14828,7 +14825,7 @@ paths:
           maximum: 3
           minimum: 1
           type: integer
-      - description: 'Codes de types de liens suivis, parmi ceux de GET /api/vocabulary/link-types : liste séparée par des virgules ou paramètre répété. Absent : tous les types.'
+      - description: 'Codes de types de liens suivis, parmi ceux de GET /api/vocabulary/link-types : liste séparée par des virgules ou paramètre répété. Les types retirés de la saisie (caused_by, follows, part_of) restent admis ici, pour filtrer d''anciens liens. Absent : tous les types, retirés compris.'
         example: triggers,worsens
         in: query
         name: linkTypes
@@ -14889,7 +14886,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
-          description: 'VALIDATION_FAILED avec errors[] {field, code, message}, une entrée par paramètre fautif ; codes de champ : OUT_OF_RANGE (depth hors de 1 à 3), INVALID_TIME (from postérieur à to), INVALID_VALUE (linkTypes contient un code absent du catalogue ou inactif) ; DIFFERENT_PATIENT (root : entrée d''un autre patient du même praticien).'
+          description: 'VALIDATION_FAILED avec errors[] {field, code, message}, une entrée par paramètre fautif ; codes de champ : OUT_OF_RANGE (depth hors de 1 à 3), INVALID_TIME (from postérieur à to), INVALID_VALUE (linkTypes contient un code absent du catalogue) ; DIFFERENT_PATIENT (root : entrée d''un autre patient du même praticien).'
         '429':
           content:
             application/problem+json:
@@ -17614,7 +17611,7 @@ paths:
       - Vocabulaire
   /api/vocabulary/link-types:
     get:
-      description: 'Session praticien. Les huit types de liens actifs, triés par sortOrder, avec les types d''entrée admis en source et en cible : un lien dont la source ou la cible sort de cette matrice est refusé à la création. Catalogue identique pour tous les praticiens, liste complète, non paginée.'
+      description: 'Session praticien. Les cinq types de liens actifs (G Q112), triés par sortOrder : triggers, treats, worsens, relieves, co_occurs (le lien neutre « lié à », en dernier), avec les types d''entrée admis en source et en cible : un lien dont la source ou la cible sort de cette matrice est refusé à la création. Les types retirés (caused_by, follows, part_of) n''y figurent pas et sont refusés à l''écriture (UNKNOWN_LINK_TYPE) ; un lien ancien peut encore en porter un, il reste lu avec son libellé. Catalogue identique pour tous les praticiens, liste complète, non paginée.'
       operationId: linkTypes
       responses:
         '200':

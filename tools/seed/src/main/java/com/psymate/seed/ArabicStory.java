@@ -156,7 +156,7 @@ final class ArabicStory {
                 .body(
                     "انتقد المدير التأخير في التقرير الشهري أمام الفريق، ولم يتمكّن المريض من الرد.")
                 .day(s.date().minusDays(3)),
-            out("part_of", work));
+            out("co_occurs", work));
     s.add(
         "feeling",
         Body.of()
@@ -188,7 +188,7 @@ final class ArabicStory {
                 "هدوء نسبي في نهاية الأسبوع بعد تحديد موعد ثابت للنوم وإيقاف الرسائل بعد الساعة"
                     + " الثامنة مساءً.")
             .at(s.in(10)),
-        out("follows", anxiety));
+        out("co_occurs", anxiety));
     s.add(
         "note",
         Body.of()
@@ -197,7 +197,7 @@ final class ArabicStory {
                 "تحسّن تدريجي في النوم بعد تطبيق روتين مسائي. يبقى القلق مرتفعًا قبل الاجتماعات."
                     + " هدف الجلسة القادمة: التحضير لحديث مع المدير حول توزيع المهام.")
             .at(s.in(40)),
-        out("part_of", sleep));
+        out("co_occurs", sleep));
     s.end(
         "جلسة ثالثة: تقدّم في النوم وتراجع طفيف في القلق. الاتفاق على تمرين لتحضير الحديث مع"
             + " المدير.");

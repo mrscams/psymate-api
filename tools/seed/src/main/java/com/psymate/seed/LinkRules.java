@@ -4,8 +4,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Matrice des types de liens (E5.3), recopiée telle quelle : sert à ne générer que des liens que
- * l'API acceptera, et à contrôler un plan ({@link Scenario#validate}).
+ * Matrice des cinq types de liens actifs (E5.3, G Q112), recopiée telle quelle : sert à ne générer
+ * que des liens que l'API acceptera, et à contrôler un plan ({@link Scenario#validate}). Les types
+ * retirés de la saisie ({@code caused_by}, {@code follows}, {@code part_of}) n'y sont plus : l'API
+ * les refuse.
  *
  * <p>Les types d'entrées sont ceux de l'API : note, event, situation, feeling, medication, session.
  */
@@ -26,8 +28,6 @@ final class LinkRules {
       Map.of(
           "triggers",
           new Rule(Set.of(EVENT, SITUATION, SESSION), Set.of(FEELING, SITUATION, EVENT)),
-          "caused_by",
-          new Rule(Set.of(FEELING, SITUATION, EVENT), Set.of(EVENT, SITUATION)),
           "worsens",
           new Rule(Set.of(SITUATION, EVENT, MEDICATION), Set.of(FEELING, SITUATION)),
           "relieves",
@@ -36,11 +36,6 @@ final class LinkRules {
           new Rule(
               Set.of(NOTE, EVENT, SITUATION, FEELING, MEDICATION),
               Set.of(NOTE, EVENT, SITUATION, FEELING, MEDICATION)),
-          "follows",
-          new Rule(
-              Set.of(NOTE, EVENT, SITUATION, FEELING), Set.of(NOTE, EVENT, SITUATION, FEELING)),
-          "part_of",
-          new Rule(Set.of(EVENT, FEELING, NOTE), Set.of(SITUATION, SESSION)),
           "treats",
           new Rule(Set.of(MEDICATION), Set.of(SITUATION, FEELING)));
 

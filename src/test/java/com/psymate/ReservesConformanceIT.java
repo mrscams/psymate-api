@@ -251,8 +251,9 @@ class ReservesConformanceIT {
                 null,
                 null));
     UUID note = entries.create(patient, note("Une autre note"));
-    Link accepted = linkService.create(event, note, "follows", null);
-    Link removed = linkService.create(note, event, "follows", null);
+    UUID otherNote = entries.create(patient, note("Une troisième note"));
+    Link accepted = linkService.create(event, note, "co_occurs", null);
+    Link removed = linkService.create(event, otherNote, "co_occurs", null);
     linkService.remove(removed.id());
 
     assertThat(publications(LinkAccepted.class, accepted.id())).as("LinkAccepted").isEqualTo(1);
@@ -267,7 +268,7 @@ class ReservesConformanceIT {
     tx.executeWithoutResult(
         status ->
             publisher.publish(
-                new LinkRejected(tenant, suggestion, patient, event, note, "follows")));
+                new LinkRejected(tenant, suggestion, patient, event, note, "co_occurs")));
     assertThat(publications(LinkRejected.class, suggestion)).as("LinkRejected").isEqualTo(1);
   }
 

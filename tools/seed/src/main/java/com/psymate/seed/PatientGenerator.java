@@ -318,18 +318,18 @@ final class PatientGenerator {
     }
 
     List<LinkPlan> links = new ArrayList<>();
-    // une situation peut découler d'un événement récent, suivre une situation close, en déclencher
-    // une autre
+    // une situation peut être déclenchée par un événement récent, se rattacher à une situation
+    // close, en déclencher une autre
     String ev = recentEventRef(ctx.index(), 3);
     if (ev != null && rnd.nextDouble() < 0.30) {
-      link(links, LinkRules.SITUATION, ev, "caused_by", "outgoing");
+      link(links, LinkRules.SITUATION, ev, "triggers", "incoming");
     }
     for (Sit other : sits) {
       if (!other.open
           && other.closedAt != null
           && other.closedAt.isAfter(ctx.ts().minus(100, ChronoUnit.DAYS))
           && rnd.nextDouble() < 0.25) {
-        link(links, LinkRules.SITUATION, other.ref, "follows", "outgoing");
+        link(links, LinkRules.SITUATION, other.ref, "co_occurs", "outgoing");
         break;
       }
     }
@@ -386,7 +386,7 @@ final class PatientGenerator {
       if (rnd.nextBoolean()) {
         link(links, LinkRules.FEELING, ev, "worsens", "incoming");
       } else {
-        link(links, LinkRules.FEELING, ev, "caused_by", "outgoing");
+        link(links, LinkRules.FEELING, ev, "triggers", "incoming");
       }
     }
     for (Run run : runs) {
@@ -453,11 +453,11 @@ final class PatientGenerator {
     }
     List<LinkPlan> links = new ArrayList<>();
     if (primary != null && linkable && rnd.nextDouble() < 0.60) {
-      link(links, LinkRules.EVENT, primary.ref, "part_of", "outgoing");
+      link(links, LinkRules.EVENT, primary.ref, "co_occurs", "outgoing");
     }
     String last = lastOfKind.get(LinkRules.EVENT);
     if (last != null && linkable && rnd.nextDouble() < 0.15) {
-      link(links, LinkRules.EVENT, last, "follows", "outgoing");
+      link(links, LinkRules.EVENT, last, "co_occurs", "outgoing");
     }
     tagsFor(body, primary);
     String ref = finish(ctx, LinkRules.EVENT, body, links);
@@ -491,10 +491,7 @@ final class PatientGenerator {
     List<Sit> active = openSits();
     Sit primary = active.isEmpty() ? null : weighted(active);
     if (primary != null && rnd.nextDouble() < 0.15) {
-      link(links, LinkRules.NOTE, primary.ref, "part_of", "outgoing");
-    }
-    if (rnd.nextDouble() < 0.05) {
-      link(links, LinkRules.NOTE, ctx.ref(), "part_of", "outgoing");
+      link(links, LinkRules.NOTE, primary.ref, "co_occurs", "outgoing");
     }
     tagsFor(body, primary);
     finish(ctx, LinkRules.NOTE, body, links);
@@ -723,15 +720,12 @@ final class PatientGenerator {
         case LinkRules.FEELING ->
             rnd.nextDouble() < 0.75
                 ? link(links, kind, hub.ref, "triggers", "incoming")
-                : link(links, kind, hub.ref, "part_of", "outgoing");
+                : link(links, kind, hub.ref, "co_occurs", "outgoing");
         case LinkRules.EVENT ->
             rnd.nextDouble() < 0.6
-                ? link(links, kind, hub.ref, "part_of", "outgoing")
+                ? link(links, kind, hub.ref, "co_occurs", "outgoing")
                 : link(links, kind, hub.ref, "triggers", "incoming");
-        case LinkRules.NOTE ->
-            rnd.nextDouble() < 0.6
-                ? link(links, kind, hub.ref, "part_of", "outgoing")
-                : link(links, kind, hub.ref, "co_occurs", "outgoing");
+        case LinkRules.NOTE -> link(links, kind, hub.ref, "co_occurs", "outgoing");
         case LinkRules.SITUATION ->
             rnd.nextDouble() < 0.5
                 ? link(links, kind, hub.ref, "co_occurs", "outgoing")
@@ -741,7 +735,7 @@ final class PatientGenerator {
     }
     if (r < 0.75) {
       String previous = lastOfKind.get(kind);
-      return previous != null && link(links, kind, previous, "follows", "outgoing");
+      return previous != null && link(links, kind, previous, "co_occurs", "outgoing");
     }
     if (recent.isEmpty()) {
       return false;

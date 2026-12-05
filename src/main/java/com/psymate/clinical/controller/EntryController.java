@@ -147,7 +147,7 @@ class EntryController {
             type), NOT_ALLOWED_ON_CREATE (title, body, tags, links, session.durationMin sur une \
             séance), SESSION_NOT_ALLOWED (sessionId sur une séance). Liens refusés (champ \
             links[i].linkType ou links[i].targetId, allowedLinkTypes = liste de codes de type, ex. \
-            ["caused_by","co_occurs"], pour LINK_TYPE_NOT_ALLOWED) : \
+            ["triggers","co_occurs"], pour LINK_TYPE_NOT_ALLOWED) : \
             ENTRY_NOT_FOUND, SELF_LINK, DIFFERENT_PATIENT, UNKNOWN_LINK_TYPE, \
             LINK_TYPE_NOT_ALLOWED, LINK_EXISTS, ENTRY_ARCHIVED. Codes portés par le code racine, \
             errors[0].field renseigné : SESSION_REQUIRED et SESSION_INVALID (sessionId), \

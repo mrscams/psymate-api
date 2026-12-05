@@ -58,10 +58,13 @@ class VocabularyController {
       summary = "Liste les types de liens et leur matrice source/cible",
       description =
           """
-          Session praticien. Les huit types de liens actifs, triés par sortOrder, avec les types \
-          d'entrée admis en source et en cible : un lien dont la source ou la cible sort de cette \
-          matrice est refusé à la création. Catalogue identique pour tous les praticiens, liste \
-          complète, non paginée.""")
+          Session praticien. Les cinq types de liens actifs (G Q112), triés par sortOrder : \
+          triggers, treats, worsens, relieves, co_occurs (le lien neutre « lié à », en dernier), \
+          avec les types d'entrée admis en source et en cible : un lien dont la source ou la cible \
+          sort de cette matrice est refusé à la création. Les types retirés (caused_by, follows, \
+          part_of) n'y figurent pas et sont refusés à l'écriture (UNKNOWN_LINK_TYPE) ; un lien \
+          ancien peut encore en porter un, il reste lu avec son libellé. Catalogue identique pour \
+          tous les praticiens, liste complète, non paginée.""")
   @ApiResponses({@ApiResponse(responseCode = "200", description = "Types de liens actifs.")})
   List<LinkTypeView> linkTypes() {
     return linkTypes.activeLinkTypes();

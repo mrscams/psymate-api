@@ -6,8 +6,9 @@ import java.util.UUID;
 
 /**
  * Règles pures de validation d'un lien (M2-01, E3.7) : pas d'auto-lien, type connu, couple (type de
- * la source, type de la cible) autorisé par la matrice {@code link_type.allowed_*} (G Q12). Sans
- * accès base ni contexte de sécurité : la propriété et le patient sont vérifiés par LinkService.
+ * la source, type de la cible) autorisé par la matrice {@code link_type.allowed_*} (G Q12, Q112).
+ * Sans accès base ni contexte de sécurité : la propriété et le patient sont vérifiés par
+ * LinkService.
  */
 public final class LinkRules {
 
@@ -33,7 +34,9 @@ public final class LinkRules {
   }
 
   /**
-   * Valide un lien source vers cible du type donné.
+   * Valide un lien source vers cible du type donné. Un type retiré de la saisie (G Q112 : {@code
+   * caused_by}, {@code follows}, {@code part_of}) n'est pas dans {@code catalog} : il est refusé
+   * comme un type inconnu.
    *
    * @param catalog types de liens actifs, pour proposer les types possibles en cas de refus
    * @return le type de lien du catalogue

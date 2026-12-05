@@ -42,7 +42,8 @@ import org.springframework.test.context.ActiveProfiles;
  * Requête de voisinage et niveau de détail (M2-03, A4.4, A6) par la façade, sur PostgreSQL réel.
  *
  * <p>Graphe connu : chaîne A-B-C-D-E (A triggers B, B co_occurs C, C triggers D, D co_occurs E) et
- * triangle E-X-Y (avec un part_of réciproque X/Y posé en SQL) pour la garde de cycle.
+ * triangle E-X-Y (liens follows et part_of réciproque X/Y, types retirés par G Q112, posés en SQL)
+ * pour la garde de cycle.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -87,8 +88,10 @@ class GraphQueryIT {
     links.create(c, d, "triggers", null);
     links.create(d, e, "co_occurs", null);
     links.create(e, x, "co_occurs", null);
-    links.create(x, y, "follows", null);
-    links.create(y, e, "follows", null);
+    // follows et part_of sont retirés de la saisie (G Q112) : ces liens anciens se posent en SQL,
+    // le graphe continue de les lire.
+    insertLink(x, y, "follows");
+    insertLink(y, e, "follows");
     // part_of réciproque : deux liens de sens opposés entre les mêmes entrées
     insertLink(x, y, "part_of");
     insertLink(y, x, "part_of");

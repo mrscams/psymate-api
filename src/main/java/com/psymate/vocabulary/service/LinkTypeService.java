@@ -28,6 +28,6 @@ public class LinkTypeService implements LinkTypeCatalog {
   @Override
   @Transactional(readOnly = true)
   public Optional<LinkTypeView> findByCode(String code) {
-    return linkTypes.findByCodeAndActiveTrue(code).map(VocabularyViews::linkType);
+    return linkTypes.findById(code).map(VocabularyViews::linkType);
   }
 }

@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.psymate.identity.api.CurrentPractitioner;
 import com.psymate.testsupport.SharedPostgres;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -182,6 +183,34 @@ class VocabularyArabicLabelsIT {
     assertThat(coOccurs.path("labelAr").asString()).isEqualTo("يتزامن مع");
     assertThat(coOccurs.has("inverseLabelAr")).isTrue();
     assertThat(coOccurs.path("inverseLabelAr").isNull()).isTrue();
+  }
+
+  /**
+   * G Q112 : les cinq types gardés portent les libellés arabes de V17, que V19 ne touche pas ;
+   * co_occurs garde « يتزامن مع » tant que le glossaire n'a pas de terme pour « lié à ».
+   */
+  @Test
+  void theFiveActiveLinkTypesCarryTheArabicLabelsOfV17() throws Exception {
+    JsonNode types = JSON.readTree(read("/api/vocabulary/link-types", ARABIC));
+    List<String> rows = new ArrayList<>();
+    for (JsonNode type : types) {
+      rows.add(
+          type.path("code").asString()
+              + " | "
+              + type.path("labelAr").asString()
+              + " | "
+              + (type.path("inverseLabelAr").isNull()
+                  ? "-"
+                  : type.path("inverseLabelAr").asString()));
+    }
+    assertThat(rows)
+        .containsExactly(
+            "triggers | يُثير | يُثيره",
+            "treats | يُعالِج | يُعالَج بـ",
+            "worsens | يُفاقِم | يتفاقم بسبب",
+            "relieves | يُخفِّف | يخفّ بفضل",
+            "co_occurs | يتزامن مع | -");
+    assertThat(byCode(types.toString(), "co_occurs").path("labelFr").asString()).isEqualTo("lié à");
   }
 
   /** Les catalogues ne dépendent pas de la langue : fr, en et ar rendent le même corps. */

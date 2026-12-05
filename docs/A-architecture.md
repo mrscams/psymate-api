@@ -91,7 +91,7 @@ Ajout du 24 octobre 2026 — **Praticien** s'élargit : psychologue, psychiatre 
 
 | Chevauchement | Problème | Résolution retenue |
 | --- | --- | --- |
-| Note vs événement | Une note peut décrire un fait daté | Règle : si le fait est vécu par le patient et daté, c'est un événement ; la note est le regard du praticien. L'éditeur propose la conversion note → événement sans perte (nouvelle entrée + lien `follows` + archivage de la note) |
+| Note vs événement | Une note peut décrire un fait daté | Règle : si le fait est vécu par le patient et daté, c'est un événement ; la note est le regard du praticien. L'éditeur propose la conversion note → événement sans perte (nouvelle entrée + archivage de la note ; le lien `follows` prévu à l'origine est retiré de la saisie, G Q112) |
 | Événement vs situation | Un événement peut ouvrir une situation | Les deux coexistent et se lient (`triggers`). Règle : ponctuel = événement, durable = situation. Un événement sans fin déclarée reste un événement |
 | Ressenti vs note d'humeur | Le praticien écrit parfois l'humeur en note | **Décision (développeur, 24 octobre 2026)** : l'humeur décrite par le praticien d'après sa perception reste dans la note en V1. Aucune détection lexicale ni proposition de conversion automatique. Le praticien crée un ressenti seulement quand il veut une mesure (émotion + intensité) exploitable dans la tendance et par l'IA V2. |
 | Séance vs note de séance | Le compte rendu est-il une note ou la séance ? | La séance porte son propre `body` (compte rendu). Les notes prises pendant portent `session_id` |
@@ -401,7 +401,7 @@ CREATE UNIQUE INDEX ux_link_active ON link(source_id, target_id, link_type)
   WHERE status IN ('proposed','accepted');
 ```
 
-Types de liens initiaux (conservés tels quels, G Q12) : `triggers`, `caused_by`, `worsens`, `relieves`, `co_occurs` (non orienté), `follows`, `part_of`, `treats` (médicament → situation/ressenti). Chaque type porte `inverse_code` pour l'affichage dans les deux sens et `allowed_source_types` / `allowed_target_types` pour la validation.
+Types de liens en vigueur (G Q112, 5 décembre 2026, qui remplace G Q12 sur ce point) : `triggers`, `treats` (médicament → situation/ressenti), `worsens`, `relieves`, `co_occurs` (non orienté, le lien neutre « lié à »). Trois types initiaux sont retirés de la saisie : `caused_by` (doublon de l'inverse de `triggers`), `follows` et `part_of` (lisibles sur les dates et la séance des entrées) ; leurs lignes restent dans `link_type` (`active = false`) et les liens déjà posés restent lus avec leur libellé, sans conversion. Chaque type porte `inverse_code` pour l'affichage dans les deux sens et `allowed_source_types` / `allowed_target_types` pour la validation.
 
 Règles : un rejet est conservé avec `status = rejected` et interroge l'IA avant toute nouvelle proposition identique ; une modification de type crée un nouveau lien `manual` et marque l'ancien `superseded` ; l'index unique partiel empêche un doublon actif. **Impact V2** : c'est la table que l'IA écrit (toujours `ai_suggested` / `proposed`) et dont elle apprend (`rejected`).
 

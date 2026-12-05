@@ -18,7 +18,7 @@ Voir **ce qui est relié à quoi** autour d'une entrée (souvent une situation) 
    - Nœud racine : forme de son type, bordure 2 px `--primary`, teinte, légèrement plus grand.
    - **Formes par type** : ressenti = **cercle** (taille ∝ intensité, lavande `#8B7BD6`, chiffre d'intensité à l'intérieur), événement = **losange** cobalt, situation = **barre** / rectangle `#2F4F73`, séance = **carré arrondi** `#3E8E7E`, médicament = **capsule** ocre `#B07A2A`, note = **rectangle** gris `#7F8EA8`.
    - Étiquette sous le nœud : titre court · date (JetBrains Mono pour la date).
-   - **Styles de liens** : `triggers` trait plein + flèche ; `worsens` tirets ; `co_occurs` pointillés sans flèche ; `treats` / `relieves` double trait ; `caused_by`, `follows`, `part_of` plein fin. Lien **proposé** (V2) = gris clair `#B9C2D1` + étiquette « suggéré ».
+   - **Styles de liens** : `triggers` trait plein + flèche ; `worsens` tirets ; `co_occurs` pointillés sans flèche ; `treats` / `relieves` double trait. Types retirés de la saisie (G Q112) mais encore présents sur d'anciens liens : `caused_by`, `follows`, `part_of`, plein fin ; leur libellé et leur trait viennent de `GET /api/vocabulary/link-types?retired=true`. Lien **proposé** (V2) = gris clair `#B9C2D1` + étiquette « suggéré ».
    - **Super-nœud** : rectangle en pointillés « 12 ressentis plus anciens · anxiété majoritaire » → clic = développe (ajoute les nœuds) ou recentre.
    - Zoom +/− en bas à gauche, molette, double-clic nœud = recentrer.
    - **Légende** en bas à droite (formes + styles de lien), repliable.
@@ -47,7 +47,7 @@ Voir **ce qui est relié à quoi** autour d'une entrée (souvent une situation) 
 - [ ] Glisser A→B crée un lien `manual/accepted` et met à jour le compteur sans recharger.
 - [ ] Un lien rejeté n'apparaît plus mais reste en base (test d'intégration).
 - [ ] Vue liste équivalente passe axe-core sans erreur.
-- [ ] Aucun cycle infini sur `part_of` réciproque (test CTE avec `cycle` guard).
+- [ ] Aucun cycle infini sur deux liens réciproques (test CTE avec `cycle` guard ; à l'origine `part_of`, type retiré de la saisie par G Q112 mais encore lu).
 
 ## Hors périmètre V1
 Suggestions de liens IA (V2, `ai_suggested`), graphe multi-patients, export image.

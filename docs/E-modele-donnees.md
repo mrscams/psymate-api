@@ -502,7 +502,7 @@ CREATE TABLE emotion_merge (
 
 -- Types de liens (A4.3). La matrice source/cible est dans les colonnes text[] ; seed en E5.3.
 CREATE TABLE link_type (
-  code                  text PRIMARY KEY,              -- triggers, caused_by, worsens, relieves, co_occurs, follows, part_of, treats
+  code                  text PRIMARY KEY,              -- triggers, treats, worsens, relieves, co_occurs ; retirés de la saisie (active = false, V19, G Q112) : caused_by, follows, part_of
   directed              boolean NOT NULL DEFAULT true,
   label_fr              text NOT NULL,                 -- « déclenche »
   label_en              text NOT NULL,
@@ -1242,6 +1242,7 @@ create index invoice_event_by_invoice on invoice_event (invoice_id, at desc);
 | `V16` (nom au choix de la tâche, réservé le 23 novembre 2026 par M16-01) | M16-02 (shared, identity, agenda) | M16-B | Version arabe : contraintes `CHECK (locale IN ('fr','en'))` de `practitioner.locale` et `booking_request.locale` élargies à `ar` (G Q97) | V15 |
 | `V17__catalog_label_ar.sql` (réservé le 23 novembre 2026 par M16-01) | M16-03 (vocabulary, directory, linking) | M16-C | Version arabe : `label_ar` sur `entry_type`, `emotion`, `link_type`, `directory_vocabulary`, `inverse_label_ar` sur `link_type`, libellés arabes des lignes globales (G Q98) | V16 |
 | `V18__billing.sql` (réservé le 28 novembre 2026 par M15-01) | M15-05 (billing) | M15-A | E3.15 facturation : `billing_settings`, `billing_service`, `billing_patient`, `invoice`, `invoice_line`, `billable_session`, `billing_counter`, `payment`, `invoice_event` (G Q83–Q95 ; DDL de L4 de `docs/L-plan-facturation-api.md`, identique octet pour octet) | V01 |
+| `V19__link_type_reduction.sql` (réservé le 5 décembre 2026, G Q112) | PROJET (vocabulary) | hors vague | E5.3 : `active = false` pour `caused_by`, `follows`, `part_of` ; `co_occurs` libellé « lié à » / « related to » ; `sort_order` refait (`triggers`, `treats`, `worsens`, `relieves`, `co_occurs`, puis les trois retirés). Aucune ligne de `link_type` ni de `link` supprimée ou convertie | V02, V17 |
 | *conditionnelles* | voir E6 | — | `directory_profile_version`, `directory_report` (V1.1, G Q26) ; `practitioner_integration` et colonnes Google d'`appointment` (M12, hors V1, G Q51) | — |
 
 Ce que ce plan change par rapport à C (reporté en E8) : M0-03 crée `practitioner` **avec** ses colonnes A10.2 (M1-10 ne fait plus d'`ALTER`, il crée les tables de vérification) ; M0-03 ne crée plus `entry_embedding` / `entry_chunk` / `ai_feedback`, impossibles avant `entry` et `link` ; M5-01 reçoit sa propre migration.
@@ -1315,20 +1316,26 @@ INSERT INTO emotion (code, scope, family, intensity_level, label_fr, label_en, l
 
 Anciennes questions, tranchées (G Q11) : `shame` reste en famille « dégoût » ; `calm` reste en « confiance » ; « Mélancolie » et « Répulsion » sont conservés.
 
-### E5.3 Types de liens et matrice d'autorisation (`V02`) — conservés (G Q12)
+### E5.3 Types de liens et matrice d'autorisation (`V02`, réduits par `V19`, G Q112)
 
 Types d'entrées abrégés : N note · E événement · S situation · F ressenti · X séance · M médicament.
 
-| Code | Orienté | Libellé | Inverse (affichage) | Sources autorisées | Cibles autorisées | Trait |
-| --- | --- | --- | --- | --- | --- | --- |
-| `triggers` | oui | déclenche | déclenché par | E, S, X | F, S, E | plein |
-| `caused_by` | oui | est causé par | cause | F, S, E | E, S | plein |
-| `worsens` | oui | aggrave | aggravé par | S, E, M | F, S | tiret long |
-| `relieves` | oui | soulage | soulagé par | E, S, M, X | F, S | tiret court |
-| `co_occurs` | non | survient avec | — | N, E, S, F, M | N, E, S, F, M | pointillé |
-| `follows` | oui | fait suite à | suivi de | N, E, S, F | N, E, S, F | plein fin |
-| `part_of` | oui | fait partie de | comprend | E, F, N | S, X | plein fin |
-| `treats` | oui | traite | traité par | M | S, F | double |
+État en vigueur depuis `V19` (G Q112, qui remplace G Q12 sur la liste des types) : **cinq types actifs**, dans l'ordre d'affichage, puis les **trois types retirés de la saisie**. Les colonnes source/cible n'ont pas changé.
+
+| Ordre | Code | État | Orienté | Libellé | Inverse (affichage) | Sources autorisées | Cibles autorisées | Trait |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `triggers` | actif | oui | déclenche | déclenché par | E, S, X | F, S, E | plein |
+| 2 | `treats` | actif | oui | traite | traité par | M | S, F | double |
+| 3 | `worsens` | actif | oui | aggrave | aggravé par | S, E, M | F, S | tiret long |
+| 4 | `relieves` | actif | oui | soulage | soulagé par | E, S, M, X | F, S | tiret court |
+| 5 | `co_occurs` | actif | non | lié à (avant `V19` : survient avec) | — | N, E, S, F, M | N, E, S, F, M | pointillé |
+| 6 | `caused_by` | **retiré** | oui | est causé par | cause | F, S, E | E, S | plein |
+| 7 | `follows` | **retiré** | oui | fait suite à | suivi de | N, E, S, F | N, E, S, F | plein fin |
+| 8 | `part_of` | **retiré** | oui | fait partie de | comprend | E, F, N | S, X | plein fin |
+
+Un type retiré (`active = false`) n'est plus proposé par `GET /api/vocabulary/link-types` (il se lit par `?retired=true`, pour afficher un lien ancien) ni accepté à l'écriture (`422 UNKNOWN_LINK_TYPE`). Sa ligne reste dans `link_type` : un lien déjà posé garde son type et se lit avec le libellé ci-dessus ; aucun lien n'est converti ni supprimé. `co_occurs` est le lien neutre (« je vois un rapport, sans affirmer une cause ») ; en anglais « related to » ; en arabe, `label_ar` reste celui de `V17` tant que le glossaire n'a pas de terme pour « lié à ».
+
+Seed d'origine (`V02`, jamais modifié) :
 
 ```sql
 INSERT INTO link_type (code, directed, label_fr, label_en, inverse_label_fr, inverse_label_en,
@@ -1351,7 +1358,15 @@ INSERT INTO link_type (code, directed, label_fr, label_en, inverse_label_fr, inv
      ARRAY['medication'],                                  ARRAY['situation','feeling'],                    'double',     8);
 ```
 
-Ce que la matrice refuse volontairement : un lien vers ou depuis une `note` autre que `co_occurs`, `follows`, `part_of` (une note est le regard du praticien, pas un fait du patient) ; une séance comme cible (une séance contient, elle n'est pas causée) ; `treats` depuis autre chose qu'un médicament.
+Ce que `V19` applique par-dessus (G Q112) :
+
+```sql
+UPDATE link_type SET active = false WHERE code IN ('caused_by', 'follows', 'part_of');
+UPDATE link_type SET label_fr = 'lié à', label_en = 'related to' WHERE code = 'co_occurs';
+-- sort_order : triggers 1, treats 2, worsens 3, relieves 4, co_occurs 5, caused_by 6, follows 7, part_of 8
+```
+
+Ce que la matrice refuse volontairement : un lien vers ou depuis une `note` autre que `co_occurs` (une note est le regard du praticien, pas un fait du patient ; avant `V19`, `follows` et `part_of` l'admettaient aussi) ; une séance comme cible (une séance contient, elle n'est pas causée ; seul `part_of`, retiré, la visait) ; `treats` depuis autre chose qu'un médicament.
 
 ### E5.4 Préférences par défaut (code, pas SQL)
 
@@ -1441,7 +1456,7 @@ CREATE UNIQUE INDEX ux_appointment_google ON appointment(google_event_id) WHERE 
 | O4 | Signalements (fiche 23) ? | V1 · V1.1 · hors périmètre | **Tranché (G Q26)** : V1.1 ; DDL en E6.1 |
 | O5 | Agenda (fiches 15, 15b) ? | Jalon M8 · hors V1 | **Tranché (G Q25)** le 29 octobre 2026 : hors V1 ; **révisé le 15 novembre 2026 (G Q50–Q59)** : API locale en jalon **M11**, module `agenda`, table `appointment` en E3.14 (`V12__agenda.sql`) ; synchronisation Google en M12, DDL en E6.2 ; l'identifiant M8 désigne la migration JPA |
 | O6 | Famille des cinq émotions cliniques ajoutées ; libellés *pensiveness*, *loathing* | voir E5.2 | **Tranché (G Q10, Q11)** : E5.2 livré tel quel, pas d'atelier préalable ; retours des praticiens plus tard |
-| O7 | Matrice `allowed_source_types` / `allowed_target_types` | voir E5.3 | **Tranché (G Q12)** : E5.3 conservée |
+| O7 | Matrice `allowed_source_types` / `allowed_target_types` | voir E5.3 | **Tranché (G Q12)** : E5.3 conservée ; liste des types réduite à cinq par G Q112 (`V19`), colonnes source/cible inchangées |
 | O8 | Événements admin pour le journal (fiche 22 : `directory_event`, `system_event`) | tables dédiées · colonnes de `security_event` | **Tranché (G Q29)** : `security_event` seul avec `kind` préfixé et la vue `admin_journal_v` (E3.13, V10, M1-14b) |
 | O9 | Stockage des justificatifs en dev | disque local chiffré · MinIO dans Compose | **Tranché (G Q17)** : disque local chiffré en dev (`storage_key` = chemin relatif) ; S3 / MinIO / hébergeur HDS décidé avec l'étude hébergement (G Q16) |
 | O10 | `patient.clinical_rev` incrémenté par l'application ou par trigger ? | application (services clinical/linking) · trigger sur `entry`, `link` | **Tranché (G Q30)** : application ; M4-03 teste la cohérence |

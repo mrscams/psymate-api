@@ -233,12 +233,10 @@ class LinkControllerIT {
         .andExpect(jsonPath("$.errors", hasSize(1)))
         .andExpect(jsonPath("$.errors[0].field").value("linkType"))
         .andExpect(jsonPath("$.errors[0].code").value("LINK_TYPE_NOT_ALLOWED"))
-        .andExpect(jsonPath("$.errors[0].message").value(containsString("survient avec")))
-        .andExpect(jsonPath("$.allowedLinkTypes", hasSize(2)))
+        .andExpect(jsonPath("$.errors[0].message").value(containsString("lié à")))
+        .andExpect(jsonPath("$.allowedLinkTypes", hasSize(1)))
         .andExpect(jsonPath("$.allowedLinkTypes[0].code").value("co_occurs"))
-        .andExpect(jsonPath("$.allowedLinkTypes[0].label").value("survient avec"))
-        .andExpect(jsonPath("$.allowedLinkTypes[1].code").value("follows"))
-        .andExpect(jsonPath("$.allowedLinkTypes[1].label").value("fait suite à"));
+        .andExpect(jsonPath("$.allowedLinkTypes[0].label").value("lié à"));
     assertThat(fx.count("select count(*) from link where patient_id = ?", patient)).isZero();
   }
 
@@ -257,7 +255,7 @@ class LinkControllerIT {
 
   @Test
   void selfLinkIsRefused() throws Exception {
-    post(links(event), request(event, "follows", "outgoing"))
+    post(links(event), request(event, "co_occurs", "outgoing"))
         .andExpect(status().isUnprocessableContent())
         .andExpect(jsonPath("$.code").value("SELF_LINK"))
         .andExpect(jsonPath("$.errors[0].field").value("targetId"))
@@ -332,8 +330,8 @@ class LinkControllerIT {
             me,
             "en")
         .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.detail").value(containsString("Possible types: co-occurs with")))
-        .andExpect(jsonPath("$.allowedLinkTypes[1].label").value("follows"));
+        .andExpect(jsonPath("$.detail").value(containsString("Possible types: related to")))
+        .andExpect(jsonPath("$.allowedLinkTypes[0].label").value("related to"));
     String linkId = postTriggers();
     send(MockMvcRequestBuilders.get(links(feeling)), null, me, "en")
         .andExpect(status().isOk())
@@ -349,7 +347,7 @@ class LinkControllerIT {
     entries.archive(archived);
     SecurityContextHolder.clearContext();
 
-    post(links(event), request(archived, "follows", "outgoing"))
+    post(links(event), request(archived, "co_occurs", "outgoing"))
         .andExpect(status().isConflict())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
         .andExpect(jsonPath("$.code").value("ENTRY_ARCHIVED"))
@@ -452,8 +450,8 @@ class LinkControllerIT {
         .andExpect(jsonPath("$[0].label").value("déclenché par"))
         .andExpect(jsonPath("$[0].sentence").value("Peur au réveil déclenché par Décès du père"))
         .andExpect(jsonPath("$[1].id").value(symmetric))
-        .andExpect(jsonPath("$[1].label").value("survient avec"))
-        .andExpect(jsonPath("$[1].sentence").value("Peur au réveil survient avec Une note"));
+        .andExpect(jsonPath("$[1].label").value("lié à"))
+        .andExpect(jsonPath("$[1].sentence").value("Peur au réveil lié à Une note"));
     get(links(event))
         .andExpect(jsonPath("$", hasSize(1)))
         .andExpect(jsonPath("$[0].label").value("déclenche"))

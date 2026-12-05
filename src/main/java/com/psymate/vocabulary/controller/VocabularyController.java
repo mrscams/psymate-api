@@ -7,12 +7,14 @@ import com.psymate.vocabulary.api.LinkTypeCatalog;
 import com.psymate.vocabulary.api.LinkTypeView;
 import com.psymate.vocabulary.service.EntryTypeService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Lecture des vocabulaires. Sera protégé par la sécurité de M0-04 (pas encore présente). */
@@ -58,13 +60,30 @@ class VocabularyController {
       summary = "Liste les types de liens et leur matrice source/cible",
       description =
           """
-          Session praticien. Les huit types de liens actifs, triés par sortOrder, avec les types \
-          d'entrée admis en source et en cible : un lien dont la source ou la cible sort de cette \
-          matrice est refusé à la création. Catalogue identique pour tous les praticiens, liste \
-          complète, non paginée.""")
-  @ApiResponses({@ApiResponse(responseCode = "200", description = "Types de liens actifs.")})
-  List<LinkTypeView> linkTypes() {
-    return linkTypes.activeLinkTypes();
+          Session praticien. Les cinq types de liens actifs (G Q112), triés par sortOrder : \
+          triggers, treats, worsens, relieves, co_occurs (le lien neutre « lié à », en dernier), \
+          avec les types d'entrée admis en source et en cible : un lien dont la source ou la cible \
+          sort de cette matrice est refusé à la création. Les types retirés (caused_by, follows, \
+          part_of) n'y figurent pas et sont refusés à l'écriture (UNKNOWN_LINK_TYPE) ; un lien \
+          ancien peut encore en porter un. Avec retired=true, la réponse est la liste de ces trois \
+          types retirés seulement, même forme : elle sert à afficher le libellé et le trait d'un \
+          lien ancien (arête du graphe, filtre), jamais à proposer un type. Catalogue identique \
+          pour tous les praticiens, liste complète, non paginée.""")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Types de liens actifs ; avec retired=true, types retirés de la saisie.")
+  })
+  List<LinkTypeView> linkTypes(
+      @Parameter(
+              description =
+                  "false (défaut) : les cinq types proposés à la saisie. true : les trois types"
+                      + " retirés de la saisie (caused_by, follows, part_of), pour lire un lien"
+                      + " ancien.",
+              example = "false")
+          @RequestParam(defaultValue = "false")
+          boolean retired) {
+    return retired ? linkTypes.retiredLinkTypes() : linkTypes.activeLinkTypes();
   }
 
   @GetMapping("/entry-types")

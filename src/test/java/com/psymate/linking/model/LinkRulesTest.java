@@ -12,7 +12,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Règles pures de M2-01 sur la matrice réelle de V02__vocabulary_seed.sql (E5.3, G Q12). */
+/**
+ * Règles pures de M2-01 sur la matrice réelle des cinq types actifs (E5.3 : V02 réduite par V19, G
+ * Q112).
+ */
 class LinkRulesTest {
 
   private static final List<String> ALL = List.of("note", "event", "situation", "feeling");
@@ -32,7 +35,7 @@ class LinkRulesTest {
         order);
   }
 
-  /** Les huit types de V02, dans l'ordre du seed. */
+  /** Les cinq types actifs depuis V19, dans l'ordre du catalogue (G Q112). */
   private static final List<LinkTypeView> CATALOG =
       List.of(
           type(
@@ -41,12 +44,7 @@ class LinkRulesTest {
               List.of("event", "situation", "session"),
               List.of("feeling", "situation", "event"),
               1),
-          type(
-              "caused_by",
-              true,
-              List.of("feeling", "situation", "event"),
-              List.of("event", "situation"),
-              2),
+          type("treats", true, List.of("medication"), List.of("situation", "feeling"), 2),
           type(
               "worsens",
               true,
@@ -64,15 +62,10 @@ class LinkRulesTest {
               false,
               List.of("note", "event", "situation", "feeling", "medication"),
               List.of("note", "event", "situation", "feeling", "medication"),
-              5),
-          type("follows", true, ALL, ALL, 6),
-          type(
-              "part_of",
-              true,
-              List.of("event", "feeling", "note"),
-              List.of("situation", "session"),
-              7),
-          type("treats", true, List.of("medication"), List.of("situation", "feeling"), 8));
+              5));
+
+  /** Un type retiré de la saisie (V19), tel que le catalogue le rend encore en lecture. */
+  private static final LinkTypeView RETIRED_FOLLOWS = type("follows", true, ALL, ALL, 7);
 
   private final UUID a = UUID.randomUUID();
   private final UUID b = UUID.randomUUID();
@@ -86,19 +79,12 @@ class LinkRulesTest {
         Arguments.of("triggers", "session", "situation", true),
         Arguments.of("triggers", "feeling", "event", false),
         Arguments.of("triggers", "medication", "feeling", false),
-        Arguments.of("caused_by", "feeling", "event", true),
-        Arguments.of("caused_by", "note", "event", false),
-        Arguments.of("caused_by", "feeling", "feeling", false),
         Arguments.of("worsens", "medication", "feeling", true),
         Arguments.of("worsens", "note", "feeling", false),
         Arguments.of("relieves", "session", "feeling", true),
         Arguments.of("relieves", "feeling", "event", false),
         Arguments.of("co_occurs", "note", "medication", true),
         Arguments.of("co_occurs", "session", "note", false),
-        Arguments.of("follows", "note", "feeling", true),
-        Arguments.of("follows", "medication", "note", false),
-        Arguments.of("part_of", "note", "session", true),
-        Arguments.of("part_of", "event", "feeling", false),
         Arguments.of("treats", "medication", "situation", true),
         Arguments.of("treats", "note", "feeling", false),
         Arguments.of("treats", "medication", "note", false));
@@ -127,7 +113,36 @@ class LinkRulesTest {
             e ->
                 assertThat(e.allowedTypes())
                     .extracting(LinkTypeView::code)
-                    .containsExactly("co_occurs", "follows"));
+                    .containsExactly("co_occurs"));
+  }
+
+  /** G Q112 : un couple que la matrice des types retirés admettait est refusé comme inconnu. */
+  @ParameterizedTest(name = "{0} : {1} vers {2} n''est plus un type connu")
+  @MethodSource("retired")
+  void aRetiredTypeIsUnknownEvenForAPairItsMatrixAllowed(
+      String linkType, String sourceType, String targetType) {
+    assertThatThrownBy(() -> LinkRules.validate(a, b, sourceType, targetType, linkType, CATALOG))
+        .isInstanceOfSatisfying(
+            LinkException.class, e -> assertThat(e.error()).isEqualTo(LinkError.UNKNOWN_LINK_TYPE));
+  }
+
+  static Stream<Arguments> retired() {
+    return Stream.of(
+        Arguments.of("caused_by", "feeling", "event"),
+        Arguments.of("follows", "note", "feeling"),
+        Arguments.of("part_of", "note", "session"));
+  }
+
+  /** La matrice d'un type retiré reste lisible (affichage d'un lien ancien), sans être proposée. */
+  @Test
+  void aRetiredTypeIsNeverOfferedAmongThePossibleTypes() {
+    assertThat(LinkRules.allows(RETIRED_FOLLOWS, "note", "feeling")).isTrue();
+    assertThat(LinkRules.allowedTypes(CATALOG, "note", "feeling"))
+        .extracting(LinkTypeView::code)
+        .containsExactly("co_occurs");
+    assertThat(LinkRules.allowedTypes(CATALOG, "medication", "feeling"))
+        .extracting(LinkTypeView::code)
+        .containsExactly("treats", "worsens", "relieves", "co_occurs");
   }
 
   @Test

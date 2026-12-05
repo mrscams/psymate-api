@@ -195,12 +195,12 @@ class ArabicStoryTest {
         ArabicSeeder.catalogues(
             List.of(map("code", "joy", "scope", "global", "labelAr", " ")),
             List.of(map("code", "event")),
-            List.of(map("code", "follows", "directed", true, "labelAr", "يلي")));
+            List.of(map("code", "worsens", "directed", true, "labelAr", "يُفاقِم")));
     assertEquals(
         List.of(
             "émotion joy sans labelAr",
             "type d'entrée event sans labelAr",
-            "type de lien follows sans inverseLabelAr"),
+            "type de lien worsens sans inverseLabelAr"),
         missing.problems());
     assertEquals(
         List.of("catalogue vide"),

@@ -151,6 +151,11 @@ class VocabularyIT {
                     + " 'follows', 'part_of', 'treats')",
                 Integer.class))
         .isEqualTo(8);
+    // G Q112 (V19) : les huit lignes restent, cinq sont actives.
+    assertThat(
+            jdbc.queryForList(
+                "select code from link_type where active order by sort_order", String.class))
+        .containsExactly("triggers", "treats", "worsens", "relieves", "co_occurs");
   }
 
   @Test
@@ -220,10 +225,89 @@ class VocabularyIT {
   void linkTypesExposeMatrix() throws Exception {
     mvc.perform(get("/api/vocabulary/link-types").with(auth))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.length()").value(8))
+        .andExpect(jsonPath("$.length()").value(5))
         .andExpect(jsonPath("$[0].code").value("triggers"))
         .andExpect(jsonPath("$[0].allowedSourceTypes.length()").value(3))
         .andExpect(jsonPath("$[0].allowedTargetTypes[0]").value("feeling"));
+  }
+
+  /** G Q112 (V19) : cinq types, le neutre en dernier, treats avant worsens ; aucun type retiré. */
+  @Test
+  void linkTypesAreTheFiveActiveOnesInTheNewOrderWithTheNewLabels() throws Exception {
+    mvc.perform(get("/api/vocabulary/link-types").with(auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(5))
+        .andExpect(jsonPath("$[0].code").value("triggers"))
+        .andExpect(jsonPath("$[1].code").value("treats"))
+        .andExpect(jsonPath("$[2].code").value("worsens"))
+        .andExpect(jsonPath("$[3].code").value("relieves"))
+        .andExpect(jsonPath("$[4].code").value("co_occurs"))
+        .andExpect(jsonPath("$[0].sortOrder").value(1))
+        .andExpect(jsonPath("$[1].sortOrder").value(2))
+        .andExpect(jsonPath("$[2].sortOrder").value(3))
+        .andExpect(jsonPath("$[3].sortOrder").value(4))
+        .andExpect(jsonPath("$[4].sortOrder").value(5))
+        .andExpect(jsonPath("$[0].labelFr").value("déclenche"))
+        .andExpect(jsonPath("$[0].inverseLabelFr").value("déclenché par"))
+        .andExpect(jsonPath("$[1].labelFr").value("traite"))
+        .andExpect(jsonPath("$[1].allowedSourceTypes.length()").value(1))
+        .andExpect(jsonPath("$[1].allowedSourceTypes[0]").value("medication"))
+        .andExpect(jsonPath("$[2].labelFr").value("aggrave"))
+        .andExpect(jsonPath("$[3].labelFr").value("soulage"))
+        // co_occurs : le lien neutre, renommé ; code, non orienté et matrice inchangés.
+        .andExpect(jsonPath("$[4].labelFr").value("lié à"))
+        .andExpect(jsonPath("$[4].labelEn").value("related to"))
+        .andExpect(jsonPath("$[4].directed").value(false))
+        .andExpect(jsonPath("$[4].inverseLabelFr").doesNotExist())
+        .andExpect(jsonPath("$[4].lineStyle").value("dotted"))
+        .andExpect(jsonPath("$[4].allowedSourceTypes.length()").value(5))
+        .andExpect(jsonPath("$[4].allowedTargetTypes.length()").value(5))
+        .andExpect(jsonPath("$[?(@.code=='caused_by')]").doesNotExist())
+        .andExpect(jsonPath("$[?(@.code=='follows')]").doesNotExist())
+        .andExpect(jsonPath("$[?(@.code=='part_of')]").doesNotExist());
+  }
+
+  /** Lecture des liens anciens : retired=true rend les trois types retirés, et eux seuls. */
+  @Test
+  void retiredLinkTypesAreReadOnDemandWithTheirOriginalLabels() throws Exception {
+    mvc.perform(get("/api/vocabulary/link-types").param("retired", "true").with(auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(3))
+        .andExpect(jsonPath("$[0].code").value("caused_by"))
+        .andExpect(jsonPath("$[0].directed").value(true))
+        .andExpect(jsonPath("$[0].labelFr").value("est causé par"))
+        .andExpect(jsonPath("$[0].inverseLabelFr").value("cause"))
+        .andExpect(jsonPath("$[0].labelEn").value("is caused by"))
+        .andExpect(jsonPath("$[0].labelAr").value("ناتج عن"))
+        .andExpect(jsonPath("$[0].inverseLabelAr").value("يُسبِّب"))
+        .andExpect(jsonPath("$[0].lineStyle").value("solid"))
+        .andExpect(jsonPath("$[1].code").value("follows"))
+        .andExpect(jsonPath("$[1].labelFr").value("fait suite à"))
+        .andExpect(jsonPath("$[1].inverseLabelEn").value("followed by"))
+        .andExpect(jsonPath("$[1].lineStyle").value("thin"))
+        .andExpect(jsonPath("$[2].code").value("part_of"))
+        .andExpect(jsonPath("$[2].labelFr").value("fait partie de"))
+        .andExpect(jsonPath("$[2].inverseLabelFr").value("comprend"))
+        .andExpect(jsonPath("$[2].allowedTargetTypes.length()").value(2));
+    // Le défaut et retired=false restent la liste proposée à la saisie.
+    mvc.perform(get("/api/vocabulary/link-types").param("retired", "false").with(auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(5))
+        .andExpect(jsonPath("$[4].code").value("co_occurs"));
+  }
+
+  /** V19 ne supprime rien : les trois types retirés restent en base, inactifs, libellés intacts. */
+  @Test
+  void retiredLinkTypesStayInTheTableInactiveWithTheirLabels() {
+    assertThat(
+            jdbc.queryForList(
+                "select code || ':' || label_fr || ':' || inverse_label_fr || ':' || sort_order"
+                    + " from link_type where not active order by sort_order",
+                String.class))
+        .containsExactly(
+            "caused_by:est causé par:cause:6",
+            "follows:fait suite à:suivi de:7",
+            "part_of:fait partie de:comprend:8");
   }
 
   @Test

@@ -114,8 +114,10 @@ class ContractIT {
     // d'une facture, export suivi par la session et liens d'une heure ; 0.17.3 = G Q110 : 403
     // PRACTITIONER_ROLE_REQUIRED pour un compte administrateur hors de ses routes de compte ;
     // 0.18.0 = G Q111 : listes d'administration (comptes, file, journal) paginées aussi par
-    // numéro de page (paramètre page) avec le total (champ total).
-    assertThat(contractVersion).isEqualTo("0.18.0");
+    // numéro de page (paramètre page) avec le total (champ total) ; 0.19.0 = G Q112 : types de
+    // liens réduits de huit à cinq (GET /api/vocabulary/link-types rend cinq types, co_occurs se
+    // lit « lié à », caused_by, follows et part_of sont refusés à l'écriture mais restent lus).
+    assertThat(contractVersion).isEqualTo("0.19.0");
     assertThat(info.get("title")).isEqualTo("PsyMate API");
   }
 

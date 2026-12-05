@@ -138,7 +138,7 @@ final class DemoStory {
                     "Chargée de projet depuis six ans, elle suit trois clients en parallèle : journées de dix heures, mails le soir et le week-end, sensation de ne jamais finir.")
                 .occurred(workFrom, null, "month", null)
                 .tags(List.of("travail")),
-            out("caused_by", colleague));
+            in("triggers", colleague));
     Instant sleepFrom = firstDay.minusDays(70).atStartOfDay(ZoneOffset.UTC).toInstant();
     String sleep =
         s.add(
@@ -187,7 +187,7 @@ final class DemoStory {
                     "Un client a remis en cause tout le planning devant l'équipe ; elle est restée silencieuse puis a tout repris le soir même.")
                 .day(s.date().minusDays(5))
                 .tags(List.of("travail")),
-            out("part_of", work));
+            out("co_occurs", work));
     s.add(
         "feeling",
         Body.of()
@@ -210,7 +210,7 @@ final class DemoStory {
                 "L'agenda du sommeil montre quatre nuits sur sept à moins de cinq heures. Elle travaille sur son ordinateur jusqu'à minuit. Premier objectif : couper les mails à 21 heures.")
             .at(s.in(35))
             .tags(List.of("sommeil")),
-        out("part_of", sleep));
+        out("co_occurs", sleep));
     s.end(
         "Lecture de l'agenda du sommeil. Objectif de la quinzaine : aucun mail professionnel après 21 heures.");
 
@@ -224,7 +224,7 @@ final class DemoStory {
                 .body("Elle a répondu dans la minute, puis n'a pas dormi avant trois heures.")
                 .at(s.before(3, 22))
                 .tags(List.of("travail")),
-            out("part_of", work));
+            out("co_occurs", work));
     s.add(
         "feeling",
         Body.of()
@@ -257,7 +257,7 @@ final class DemoStory {
                 .title("Nuit blanche avant la présentation du client principal")
                 .at(s.before(2, 23))
                 .tags(List.of("sommeil")),
-            out("part_of", sleep));
+            out("co_occurs", sleep));
     s.add(
         "feeling",
         Body.of()
@@ -266,7 +266,7 @@ final class DemoStory {
             .at(s.before(1, 9))
             .tags(List.of("travail")),
         in("triggers", work),
-        out("caused_by", whiteNight));
+        in("triggers", whiteNight));
     s.add(
         "feeling",
         Body.of()
@@ -302,7 +302,7 @@ final class DemoStory {
             .body("Culpabilité à l'idée de laisser l'équipe sans elle.")
             .at(s.in(18)),
         in("triggers", work),
-        out("caused_by", gpVisit));
+        in("triggers", gpVisit));
     s.add(
         "note",
         Body.of()
@@ -335,7 +335,7 @@ final class DemoStory {
                 .body("Réveil sans réveil-matin, première grasse matinée depuis des années.")
                 .at(leaveFrom)
                 .tags(List.of("travail")),
-            out("part_of", leave));
+            out("co_occurs", leave));
     s.add(
         "feeling",
         Body.of()
@@ -390,7 +390,7 @@ final class DemoStory {
                 .body("Une heure de marche chaque matin depuis le début de l'arrêt.")
                 .period(leaveFrom, s.in(0), FrDates.periodLabel(leaveFrom, s.in(0)))
                 .tags(List.of("sommeil")),
-            out("part_of", leave));
+            out("co_occurs", leave));
     s.add(
         "feeling",
         Body.of()
@@ -439,7 +439,7 @@ final class DemoStory {
                 "Sommeil à environ six heures, avec un seul réveil. Elle se dit « moins hachée ». Les nuits restent plus courtes quand elle rumine sur l'agence.")
             .at(s.in(30))
             .tags(List.of("sommeil")),
-        out("part_of", sleep));
+        out("co_occurs", sleep));
     s.end(
         "Évolution favorable du sommeil. Le week-end chez Élise est identifié comme source de ressources.");
 
@@ -465,7 +465,7 @@ final class DemoStory {
                     "Mathieu a dit qu'elle « avait tout le temps de s'en occuper ». Elle est sortie marcher une heure.")
                 .day(s.date().minusDays(6))
                 .tags(List.of("couple")),
-            out("part_of", couple));
+            out("co_occurs", couple));
     s.add(
         "feeling",
         Body.of()
@@ -514,7 +514,7 @@ final class DemoStory {
                 "Préparation de la reprise à mi-temps thérapeutique : phrases pour dire non, plan pour les premiers jours, interlocuteur identifié à la RH. Elle sait que le premier lundi sera le plus dur.")
             .at(s.in(38))
             .tags(List.of("travail")),
-        out("part_of", work));
+        out("co_occurs", work));
     s.end("Préparation de la reprise à mi-temps. Objectif : tenir la limite des 18 heures.");
 
     // ================= Séance 11 : reprise et posologie
@@ -530,8 +530,7 @@ final class DemoStory {
                     "Reprise à 50 % avec un aménagement : pas de mails après 18 heures et un seul client suivi. Accueil chaleureux de l'équipe ; elle est partie à 18 heures comme convenu.")
                 .at(resume)
                 .tags(List.of("travail")),
-            out("part_of", work),
-            out("follows", leaveEvent));
+            out("co_occurs", work));
     s.b.patch(
         sertraline50, Body.of().medicationEnds(s.date()).reason("Changement de posologie").build());
     String sertraline100 =
@@ -557,7 +556,7 @@ final class DemoStory {
             .at(s.before(12, 8))
             .tags(List.of("travail")),
         in("triggers", work),
-        out("caused_by", resumeEvent));
+        in("triggers", resumeEvent));
     s.add(
         "feeling",
         Body.of()
@@ -606,7 +605,7 @@ final class DemoStory {
                 "Sommeil autour de sept heures. Elle coupe les écrans une heure avant de se coucher. Il reste un réveil vers quatre heures un jour sur deux.")
             .at(s.in(33))
             .tags(List.of("sommeil")),
-        out("part_of", sleep));
+        out("co_occurs", sleep));
     s.end("Amélioration nette de l'humeur et du sommeil. Maintien du rythme de séances.");
 
     // ================= Séance 13
@@ -620,7 +619,7 @@ final class DemoStory {
                     "Il voulait partir une semaine chez ses parents, elle aurait voulu rester au calme.")
                 .day(s.date().minusDays(2))
                 .tags(List.of("couple")),
-            out("part_of", couple));
+            out("co_occurs", couple));
     s.add(
         "feeling",
         Body.of()
@@ -628,7 +627,7 @@ final class DemoStory {
             .body("Tristesse après la dispute, impression de ne plus se comprendre.")
             .at(s.before(2, 22)),
         in("triggers", couple),
-        out("caused_by", holidayQuarrel));
+        in("triggers", holidayQuarrel));
     s.add(
         "feeling",
         Body.of()
@@ -643,7 +642,7 @@ final class DemoStory {
                 "Nous revenons sur la manière de formuler ses besoins sans reproche. Elle prépare une conversation avec Mathieu le week-end prochain, hors des moments de fatigue.")
             .at(s.in(36))
             .tags(List.of("couple")),
-        out("part_of", couple));
+        out("co_occurs", couple));
     s.end(
         "Travail sur la communication dans le couple, mise en situation de la conversation à venir.");
 
@@ -678,7 +677,7 @@ final class DemoStory {
                     "Le deuil, resté à distance pendant l'épuisement, remonte depuis qu'elle va mieux : tristesse par vagues, envie d'appeler Mamie Jeanne, pensées autour de la maison familiale.")
                 .at(griefFrom)
                 .tags(List.of("deuil")),
-            out("caused_by", death),
+            in("triggers", death),
             out("co_occurs", childhood));
     s.add(
         "feeling",
@@ -695,7 +694,7 @@ final class DemoStory {
             .body("Culpabilité de ne pas être venue la voir plus souvent à la fin.")
             .at(s.in(30)),
         in("triggers", grief),
-        out("caused_by", death));
+        in("triggers", death));
     s.add(
         "feeling",
         Body.of()
@@ -718,7 +717,7 @@ final class DemoStory {
                 "Elle n'avait jamais parlé de ce deuil, ni à son compagnon ni à sa sœur. Elle évoque la culpabilité de ne pas avoir été présente. Nous convenons que cette séance est la première pour laisser de la place à cette perte.")
             .at(s.in(42))
             .tags(List.of("deuil")),
-        out("part_of", grief));
+        out("co_occurs", grief));
     s.end(
         "Le deuil de la grand-mère est ouvert. Le rythme des séances est maintenu toutes les deux ou trois semaines.");
 
@@ -732,7 +731,7 @@ final class DemoStory {
                 .body("Un après-midi à regarder les albums de Mamie Jeanne, entre rires et larmes.")
                 .day(s.date().minusDays(4))
                 .tags(List.of("famille", "deuil")),
-            out("part_of", grief));
+            out("co_occurs", grief));
     s.add(
         "feeling",
         Body.of()
@@ -754,7 +753,7 @@ final class DemoStory {
                 "Elle a parlé du deuil à sa mère, qui a pleuré aussi. Le lien avec sa sœur s'en trouve renforcé. Nous repérons que le chagrin vient surtout le dimanche, jour de l'appel hebdomadaire.")
             .at(s.in(38))
             .tags(List.of("deuil", "famille")),
-        out("part_of", grief));
+        out("co_occurs", grief));
     s.end(
         "Travail sur le rituel d'adieu : écrire une lettre à Mamie Jeanne pour la prochaine séance.");
 
@@ -817,7 +816,7 @@ final class DemoStory {
                     "L'épisode d'épuisement pose la question de ce qu'elle veut vraiment : réduire son temps de travail, se former à l'ergonomie, peut-être changer de métier d'ici deux ans.")
                 .at(projectFrom)
                 .tags(List.of("travail")),
-            out("follows", work));
+            out("co_occurs", work));
     s.add(
         "feeling",
         Body.of()
@@ -833,7 +832,7 @@ final class DemoStory {
                 .body("Bilan de compétences proposé ; première rencontre le mois prochain.")
                 .day(s.date().minusDays(6))
                 .tags(List.of("travail")),
-            out("part_of", project));
+            out("co_occurs", project));
     s.add(
         "note",
         Body.of()
@@ -841,7 +840,6 @@ final class DemoStory {
                 "Elle formule pour la première fois ce qu'elle voudrait : un travail où elle compte pour des gens, sans la pression permanente. Nous distinguons ce qui relève du poste de ce qui relève de sa manière de s'engager.")
             .at(s.in(36))
             .tags(List.of("travail")),
-        out("part_of", project),
         out("co_occurs", advisor));
     s.end(
         "Ouverture d'une réflexion sur la suite professionnelle. Pas de décision à prendre dans l'immédiat.");
@@ -863,7 +861,7 @@ final class DemoStory {
                 .body("Huit heures d'affilée pour la première fois depuis plus d'un an.")
                 .at(s.before(10, 7))
                 .tags(List.of("sommeil")),
-            out("follows", whiteNight));
+            out("co_occurs", whiteNight));
     s.add(
         "feeling",
         Body.of()
@@ -879,7 +877,7 @@ final class DemoStory {
             .feeling("anxiety", 4)
             .body("Légère appréhension le dimanche soir, qui passe en une heure.")
             .at(s.before(3, 20)),
-        out("follows", anxiety1));
+        out("co_occurs", anxiety1));
     s.add(
         "note",
         Body.of()
@@ -887,7 +885,7 @@ final class DemoStory {
                 "Le sommeil est revenu à une durée normale. Nous évoquons avec elle l'idée d'espacer progressivement les séances ; elle veut garder un rythme mensuel pour le deuil.")
             .at(s.in(30))
             .tags(List.of("sommeil")),
-        out("part_of", grief));
+        out("co_occurs", grief));
     s.end("Sommeil rétabli, situation close. Passage à un rythme mensuel.");
 
     // ================= Séance 19 : anniversaire du décès
@@ -900,8 +898,7 @@ final class DemoStory {
                 .body("Elle a déposé des fleurs avec sa mère et sa sœur, puis déjeuné chez Élise.")
                 .day(s.date().minusDays(5))
                 .tags(List.of("deuil", "famille")),
-            out("part_of", grief),
-            out("follows", death));
+            out("co_occurs", grief));
     s.add(
         "feeling",
         Body.of()
@@ -924,7 +921,7 @@ final class DemoStory {
                 "Elle a lu à voix haute sa lettre à Mamie Jeanne devant sa mère et sa sœur. Le sentiment de culpabilité a diminué ; il reste de la nostalgie.")
             .at(s.in(35))
             .tags(List.of("deuil")),
-        out("part_of", grief));
+        out("co_occurs", grief));
     s.end(
         "Rituel d'anniversaire réussi. La culpabilité s'est apaisée, le deuil se poursuit sans urgence.");
 

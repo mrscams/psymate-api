@@ -1,0 +1,12 @@
+{
+  "at": "2026-12-05T14:41:00.665Z",
+  "task": "PROJET",
+  "agent": "claude",
+  "status": "review",
+  "summary": "Types de liens réduits de huit à cinq (G Q112, V19, contrat 0.19.0) : PR ouverte, à fusionner par la session qui a lancé la tâche",
+  "notes": "caused_by, follows, part_of inactifs, jamais supprimés ni convertis ; co_occurs = lié à / related to ; liens anciens lus partout (RetiredLinkTypesIT) ; link-types?retired=true pour le libellé des types retirés ; verify vert (904 unitaires, 1726 IT) ; seed joué sur :8081 avec une base jetable ; label_ar de co_occurs inchangé (terme absent du glossaire arabe)",
+  "next": "Fusion, tag contract-v0.19.0, puis psymate-web (éditeur de lien, rail, graphe, e2e)",
+  "pr": "https://github.com/mrscams/psymate-api/pull/135",
+  "branch": "claude/link-types-reduction-096b91",
+  "checkout": "m15-01-facturation-docs-b328e6"
+}

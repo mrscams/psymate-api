@@ -7,27 +7,33 @@ import java.util.List;
 /** Type de lien avec sa matrice d'autorisation (codes d'entry_type). */
 @Schema(
     description =
-        "Type de lien entre deux entrées (huit types), avec la matrice des types d'entrée admis en"
-            + " source et en cible.")
+        "Type de lien entre deux entrées, avec la matrice des types d'entrée admis en source et en"
+            + " cible. Cinq types sont proposés à la saisie (G Q112) : triggers, treats, worsens,"
+            + " relieves, co_occurs. Trois types retirés (caused_by, follows, part_of) ne sont"
+            + " plus proposés ni acceptés à l'écriture, mais un lien ancien peut encore en porter"
+            + " un : ils se lisent par GET /api/vocabulary/link-types?retired=true.")
 public record LinkTypeView(
     @Schema(
-            description = "Code stable du type de lien.",
+            description =
+                "Code stable du type de lien. Proposés à la saisie : triggers, treats, worsens,"
+                    + " relieves, co_occurs. Retirés (rendus seulement avec retired=true) :"
+                    + " caused_by, follows, part_of.",
             allowableValues = {
               "triggers",
-              "caused_by",
+              "treats",
               "worsens",
               "relieves",
               "co_occurs",
+              "caused_by",
               "follows",
-              "part_of",
-              "treats"
+              "part_of"
             },
             example = "triggers")
         String code,
     @Schema(
             description =
                 "true si le lien a un sens (source vers cible) ; false si symétrique"
-                    + " (co_occurs).",
+                    + " (co_occurs, le lien neutre « lié à »).",
             example = "true")
         boolean directed,
     @Schema(description = "Libellé français vu depuis l'entrée source.", example = "déclenche")

@@ -67,11 +67,11 @@ class EntryLinkArabicLabelIT extends ClinicalWebSupport {
     feeling("fr")
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.links[0].label").value("déclenché par"))
-        .andExpect(jsonPath("$.links[1].label").value("survient avec"));
+        .andExpect(jsonPath("$.links[1].label").value("lié à"));
     feeling("en")
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.links[0].label").value("triggered by"))
-        .andExpect(jsonPath("$.links[1].label").value("co-occurs with"));
+        .andExpect(jsonPath("$.links[1].label").value("related to"));
   }
 
   @Test
@@ -88,7 +88,7 @@ class EntryLinkArabicLabelIT extends ClinicalWebSupport {
       feeling(ARABIC)
           .andExpect(status().isCreated())
           .andExpect(jsonPath("$.links[0].label").value("déclenché par"))
-          .andExpect(jsonPath("$.links[1].label").value("survient avec"));
+          .andExpect(jsonPath("$.links[1].label").value("lié à"));
     } finally {
       jdbc.update("update link_type set inverse_label_ar = ? where code = 'triggers'", inverseAr);
       jdbc.update("update link_type set label_ar = ? where code = 'co_occurs'", coOccursAr);

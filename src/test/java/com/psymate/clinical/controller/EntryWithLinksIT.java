@@ -157,7 +157,7 @@ class EntryWithLinksIT extends ClinicalWebSupport {
             .andExpect(jsonPath("$.links[0].label").value("déclenché par"))
             .andExpect(jsonPath("$.links[1].targetId").value(situation))
             .andExpect(jsonPath("$.links[1].linkType").value("co_occurs"))
-            .andExpect(jsonPath("$.links[1].label").value("survient avec"));
+            .andExpect(jsonPath("$.links[1].label").value("lié à"));
     String id = idOf(result);
     String json = body(result);
     assertThat(JsonPath.<String>read(json, "$.links[0].targetId")).isEqualTo(id);
@@ -250,7 +250,8 @@ class EntryWithLinksIT extends ClinicalWebSupport {
         .andExpect(jsonPath("$.errors[0].field").value("links[0].linkType"))
         .andExpect(jsonPath("$.errors[0].code").value("LINK_TYPE_NOT_ALLOWED"))
         .andExpect(jsonPath("$.allowedLinkTypes").isArray())
-        .andExpect(jsonPath("$.allowedLinkTypes", hasItems("caused_by", "co_occurs")));
+        .andExpect(jsonPath("$.allowedLinkTypes.length()").value(1))
+        .andExpect(jsonPath("$.allowedLinkTypes[0]").value("co_occurs"));
   }
 
   @Test

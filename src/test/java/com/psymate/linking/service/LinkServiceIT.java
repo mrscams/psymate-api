@@ -182,9 +182,7 @@ class LinkServiceIT {
     LinkException error = refused(() -> links.create(note, feeling, "triggers", null));
 
     assertThat(error.error()).isEqualTo(LinkError.LINK_TYPE_NOT_ALLOWED);
-    assertThat(error.allowedTypes())
-        .extracting(LinkTypeView::code)
-        .containsExactly("co_occurs", "follows");
+    assertThat(error.allowedTypes()).extracting(LinkTypeView::code).containsExactly("co_occurs");
     assertThat(linkRows()).isZero();
     assertThat(fx.linkCount(note)).isZero();
     assertThat(fx.clinicalRev(patient)).isEqualTo(revBefore);
@@ -222,9 +220,9 @@ class LinkServiceIT {
   @Test
   void aDirectedTypeInTheOppositeDirectionIsAnotherLink() {
     UUID other = fx.entry(patient, session, EntryType.EVENT);
-    links.create(event, other, "follows", null);
+    links.create(event, other, "triggers", null);
 
-    assertThat(links.create(other, event, "follows", null).id()).isNotNull();
+    assertThat(links.create(other, event, "triggers", null).id()).isNotNull();
     assertThat(linkRows()).isEqualTo(2);
   }
 
@@ -241,7 +239,7 @@ class LinkServiceIT {
 
   @Test
   void aSelfLinkIsRefused() {
-    assertThat(refused(() -> links.create(event, event, "follows", null)).error())
+    assertThat(refused(() -> links.create(event, event, "triggers", null)).error())
         .isEqualTo(LinkError.SELF_LINK);
     assertThat(linkRows()).isZero();
   }
@@ -429,7 +427,7 @@ class LinkServiceIT {
     entries.archive(archived);
 
     LinkException asSource = refused(() -> links.create(archived, feeling, "triggers", null));
-    LinkException asTarget = refused(() -> links.create(event, archived, "follows", null));
+    LinkException asTarget = refused(() -> links.create(event, archived, "triggers", null));
 
     assertThat(asSource.error()).isEqualTo(LinkError.ENTRY_ARCHIVED);
     assertThat(asSource.field()).isEqualTo("sourceId");
@@ -521,7 +519,7 @@ class LinkServiceIT {
   void archivingAnEntrySupersedesItsLinksAndFixesTheCounters() {
     UUID other = fx.entry(patient, session, EntryType.EVENT);
     Link a = links.create(event, feeling, "triggers", null);
-    Link b = links.create(other, event, "follows", null);
+    Link b = links.create(other, event, "triggers", null);
     Link kept = links.create(other, feeling, "triggers", null);
     assertThat(fx.linkCount(event)).isEqualTo(2);
     assertThat(fx.linkCount(feeling)).isEqualTo(2);
@@ -582,7 +580,7 @@ class LinkServiceIT {
     assertThat(fx.count("select count(*) from entry_version where entry_id = ?", plain))
         .isEqualTo(1);
 
-    links.create(linkedNote, feeling, "follows", null);
+    links.create(linkedNote, feeling, "co_occurs", null);
     assertThatThrownBy(
             () ->
                 jdbc.update(
@@ -608,7 +606,7 @@ class LinkServiceIT {
   @Test
   void removingTheLastLinkGivesTheGraceWindowBack() {
     UUID note = fx.entry(patient, session, EntryType.NOTE);
-    Link link = links.create(note, feeling, "follows", null);
+    Link link = links.create(note, feeling, "co_occurs", null);
     links.remove(link.id());
 
     CorrectionResult result =

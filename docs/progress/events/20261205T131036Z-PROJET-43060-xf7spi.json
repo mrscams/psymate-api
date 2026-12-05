@@ -1,0 +1,11 @@
+{
+  "at": "2026-12-05T13:10:36.792Z",
+  "task": "PROJET",
+  "agent": "claude",
+  "status": "review",
+  "summary": "Listes d administration paginées par numéro de page avec total (G Q111, contrat 0.18.0), PR ouverte",
+  "notes": "Demande de l utilisateur du 5 déc. 2026 : numéros de page et 10 lignes par page côté web ; verify-fast vert (907 unitaires, 1706 IT)",
+  "next": "Fusion, tag contract-v0.18.0 sur main, puis psymate-web (CONTRACT_TAG puis pagination)",
+  "branch": "admin-pagination-pages",
+  "checkout": "psymate-api"
+}

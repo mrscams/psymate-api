@@ -26,4 +26,9 @@ public record AccountListDto(
                     + " suspended et rejected (0 si aucun). Calculé sur tous les comptes qui"
                     + " respectent q, role et profession, sans tenir compte du filtre status ni"
                     + " de la pagination, pour que les onglets restent justes.")
-        Map<String, Integer> counts) {}
+        Map<String, Integer> counts,
+    @Schema(
+            description =
+                "Nombre de comptes qui respectent les filtres, toutes pages confondues : avec limit, il"
+                    + " donne le nombre de pages.")
+        long total) {}

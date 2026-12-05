@@ -11,6 +11,7 @@ import com.psymate.identity.admin.dto.DossierDto;
 import com.psymate.identity.admin.dto.QueueDto;
 import com.psymate.identity.admin.dto.QueueItemDto;
 import com.psymate.identity.admin.dto.SignedUrlDto;
+import com.psymate.identity.admin.model.AdminCursors;
 import com.psymate.identity.admin.model.AdminException;
 import com.psymate.identity.admin.model.AdminException.FieldError;
 import com.psymate.identity.admin.model.BusinessDays;
@@ -137,7 +138,7 @@ public class AdminVerificationService {
   // ---- file d'attente
 
   @Transactional(readOnly = true)
-  public QueueDto list(String status, String sort, String cursor, Integer limit) {
+  public QueueDto list(String status, String sort, String cursor, Integer page, Integer limit) {
     String st = status == null ? "under_review" : status;
     if (!QUEUE_STATUSES.contains(st)) {
       throw AdminException.fields(new FieldError("status", "INVALID_STATUS", "admin.error.status"));
@@ -146,6 +147,7 @@ public class AdminVerificationService {
     if (!so.equals("oldest") && !so.equals("newest")) {
       throw AdminException.fields(new FieldError("sort", "INVALID_SORT", "admin.error.sort"));
     }
+    Integer number = AdminCursors.page(page, cursor);
     int max = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
     Long cursorKey = null;
     UUID cursorId = null;
@@ -163,13 +165,20 @@ public class AdminVerificationService {
             new FieldError("cursor", "INVALID_CURSOR", "admin.error.cursor"));
       }
     }
-    List<QueueRow> rows = repo.queue(st, so.equals("oldest"), cursorKey, cursorId, max + 1);
+    List<QueueRow> rows =
+        repo.queue(
+            st,
+            so.equals("oldest"),
+            cursorKey,
+            cursorId,
+            AdminCursors.offset(number, max),
+            max + 1);
     boolean more = rows.size() > max;
-    List<QueueRow> page = more ? rows.subList(0, max) : rows;
+    List<QueueRow> shown = more ? rows.subList(0, max) : rows;
     Instant now = clock.instant();
     boolean underReview = st.equals("under_review");
     List<QueueItemDto> items =
-        page.stream()
+        shown.stream()
             .map(
                 r ->
                     new QueueItemDto(
@@ -186,7 +195,7 @@ public class AdminVerificationService {
             .toList();
     String next = null;
     if (more) {
-      QueueRow last = page.get(page.size() - 1);
+      QueueRow last = shown.get(shown.size() - 1);
       next =
           Base64.getUrlEncoder()
               .withoutPadding()
@@ -194,7 +203,7 @@ public class AdminVerificationService {
                   (last.sortKey().toEpochMilli() + "|" + last.id())
                       .getBytes(StandardCharsets.UTF_8));
     }
-    return new QueueDto(items, next);
+    return new QueueDto(items, next, repo.queueCount(st));
   }
 
   // ---- dossier

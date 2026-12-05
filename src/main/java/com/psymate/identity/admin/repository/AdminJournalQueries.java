@@ -46,7 +46,7 @@ public class AdminJournalQueries {
    * que kind ne contient ni % ni _.
    */
   @Transactional(readOnly = true)
-  public List<JournalRow> page(Filter f, Position cursor, int limit) {
+  public List<JournalRow> page(Filter f, Position cursor, Long offset, int limit) {
     return events
         .adminJournal(
             f.kind(),
@@ -56,6 +56,7 @@ public class AdminJournalQueries {
             f.to(),
             cursor == null ? null : cursor.key(),
             cursor == null ? null : cursor.id(),
+            offset,
             limit)
         .stream()
         .map(
@@ -72,5 +73,11 @@ public class AdminJournalQueries {
                     Rows.string(t, "summary"),
                     Rows.string(t, "details")))
         .toList();
+  }
+
+  /** Nombre de lignes pour les mêmes critères, sans pagination. */
+  @Transactional(readOnly = true)
+  public long count(Filter f) {
+    return events.adminJournalCount(f.kind(), f.practitionerId(), f.actorId(), f.from(), f.to());
   }
 }

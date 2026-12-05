@@ -353,6 +353,34 @@ class AdminJournalIT extends AbstractAccountsIT {
     assertThat(status(journal(s.suspender(), "?limit=100000"))).isEqualTo(200);
   }
 
+  @Test
+  void pageNumberPaginationReadsTheSameOrderWithTheTotal() throws Exception {
+    Scenario s = scenario();
+    String practitioner = "practitionerId=" + s.practitioner();
+    List<String> full = new ArrayList<>();
+    for (JsonNode n : items(journal(s.suspender(), "?" + practitioner))) {
+      full.add(n.path("id").asString());
+    }
+    assertThat(full).hasSize(3);
+
+    List<String> walked = new ArrayList<>();
+    for (int page = 1; page <= 3; page++) {
+      JsonNode body = body(journal(s.suspender(), "?" + practitioner + "&limit=1&page=" + page));
+      assertThat(body.path("total").asLong()).isEqualTo(3);
+      for (JsonNode n : body.path("items")) {
+        walked.add(n.path("id").asString());
+      }
+    }
+    assertThat(walked).containsExactlyElementsOf(full);
+    JsonNode beyond = body(journal(s.suspender(), "?" + practitioner + "&limit=1&page=4"));
+    assertThat(beyond.path("items")).isEmpty();
+    assertThat(beyond.path("total").asLong()).isEqualTo(3);
+
+    MvcResult zero = journal(s.suspender(), "?page=-1");
+    assertThat(status(zero)).isEqualTo(422);
+    assertThat(body(zero).path("errors").get(0).path("code").asString()).isEqualTo("INVALID_PAGE");
+  }
+
   // ---- confidentialité
 
   @Test

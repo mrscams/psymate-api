@@ -44,8 +44,10 @@ class AdminJournalController {
           Administrateur avec 2FA. Lecture seule : décisions d'administration (kind admin.<kind>) \
           et événements de sécurité, du plus récent au plus ancien, avec filtres cumulables kind, \
           practitionerId, actorId, from, to. Jamais d'adresse IP, et les lignes d'audit patient \
-          (kind patient.*) sont écartées. Pagination par curseur opaque : limit 50 par défaut, \
-          bornée à 1..200 sans erreur ; nextCursor est null sur la dernière page. Aucune route \
+          (kind patient.*) sont écartées. Deux paginations au choix : par curseur opaque \
+          (cursor ; nextCursor null sur la dernière page) ou par numéro de page (page, à partir \
+          de 1) ; limit 50 par défaut, bornée à 1..200 sans erreur. total donne le nombre de lignes \
+          pour les filtres, toutes pages confondues. Aucune route \
           d'écriture sur le journal (405).""")
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Page du journal."),
@@ -54,7 +56,8 @@ class AdminJournalController {
         description =
             "VALIDATION_FAILED avec errors[] {field, code, message} ; codes de champ :"
                 + " INVALID_KIND (kind), INVALID_ID (practitionerId ou actorId, UUID illisible),"
-                + " INVALID_DATE (from ou to), INVALID_CURSOR (cursor illisible).",
+                + " INVALID_DATE (from ou to), INVALID_CURSOR (cursor illisible),"
+                + " INVALID_PAGE (page inférieur à 1), PAGE_WITH_CURSOR (page et cursor ensemble).",
         content =
             @Content(
                 mediaType = "application/problem+json",
@@ -105,12 +108,21 @@ class AdminJournalController {
           String cursor,
       @Parameter(
               description =
+                  "Numéro de la page à lire, 1 pour la première (pagination par numéro, avec"
+                      + " total) ; ne se combine pas avec cursor (422 PAGE_WITH_CURSOR). Inférieur"
+                      + " à 1 : 422 INVALID_PAGE. Au-delà de la dernière page : items vide.",
+              schema = @Schema(type = "integer", format = "int32", minimum = "1"),
+              example = "2")
+          @RequestParam(required = false)
+          Integer page,
+      @Parameter(
+              description =
                   "Nombre maximal de lignes par page : 50 par défaut, ramené dans l'intervalle"
                       + " 1 à 200 sans erreur.",
               schema = @Schema(type = "integer", format = "int32", defaultValue = "50"),
               example = "50")
           @RequestParam(required = false)
           Integer limit) {
-    return service.list(kind, practitionerId, actorId, from, to, cursor, limit);
+    return service.list(kind, practitionerId, actorId, from, to, cursor, page, limit);
   }
 }

@@ -56,9 +56,11 @@ class AdminPractitionerController {
           récemment créé au plus ancien. Filtres cumulables : q (recherche dans le nom \
           d'affichage et l'e-mail), status, role, profession. counts donne le nombre de comptes \
           par statut (approved, under_review, needs_more, suspended, rejected) pour q, role et \
-          profession, sans le filtre status ni la pagination : il sert aux onglets. Pagination \
-          par curseur opaque : limit 50 par défaut, bornée à 1..200 sans erreur ; nextCursor \
-          est null sur la dernière page.""")
+          profession, sans le filtre status ni la pagination : il sert aux onglets. Deux \
+          paginations au choix : par curseur opaque (cursor ; nextCursor null sur la dernière \
+          page) ou par numéro de page (page, à partir de 1) ; limit 50 par défaut, bornée à \
+          1..200 sans erreur. total donne le nombre de comptes pour tous les filtres, status \
+          compris, toutes pages confondues.""")
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Page de comptes et compteurs par statut."),
     @ApiResponse(
@@ -66,7 +68,8 @@ class AdminPractitionerController {
         description =
             "VALIDATION_FAILED avec errors[] {field, code, message} ; codes de champ : TOO_LONG"
                 + " (q, plus de 100 caractères), INVALID_STATUS (status), INVALID_ROLE (role),"
-                + " INVALID_PROFESSION (profession), INVALID_CURSOR (cursor illisible).",
+                + " INVALID_PROFESSION (profession), INVALID_CURSOR (cursor illisible),"
+                + " INVALID_PAGE (page inférieur à 1), PAGE_WITH_CURSOR (page et cursor ensemble).",
         content =
             @Content(
                 mediaType = "application/problem+json",
@@ -125,13 +128,22 @@ class AdminPractitionerController {
           String cursor,
       @Parameter(
               description =
+                  "Numéro de la page à lire, 1 pour la première (pagination par numéro, avec"
+                      + " total) ; ne se combine pas avec cursor (422 PAGE_WITH_CURSOR). Inférieur"
+                      + " à 1 : 422 INVALID_PAGE. Au-delà de la dernière page : items vide.",
+              schema = @Schema(type = "integer", format = "int32", minimum = "1"),
+              example = "2")
+          @RequestParam(required = false)
+          Integer page,
+      @Parameter(
+              description =
                   "Nombre maximal de comptes par page : 50 par défaut, ramené dans l'intervalle"
                       + " 1 à 200 sans erreur.",
               schema = @Schema(type = "integer", format = "int32", defaultValue = "50"),
               example = "50")
           @RequestParam(required = false)
           Integer limit) {
-    return service.list(q, status, role, profession, cursor, limit);
+    return service.list(q, status, role, profession, cursor, page, limit);
   }
 
   @GetMapping("/{id}")

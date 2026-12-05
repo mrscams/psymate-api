@@ -297,6 +297,49 @@ class AdminPractitionersIT extends AbstractAccountsIT {
   }
 
   @Test
+  void listPaginatesByPageNumberWithTheTotal() throws Exception {
+    String m = marker();
+    UUID admin = admin();
+    for (int i = 0; i < 5; i++) {
+      practitioner("Dr " + m + " " + i, i < 3 ? "approved" : "suspended");
+    }
+    List<UUID> expected =
+        jdbc.queryForList(
+            "select id from practitioner where display_name like ? order by"
+                + " date_trunc('milliseconds', created_at) desc, id desc",
+            UUID.class,
+            "%" + m + "%");
+
+    JsonNode page1 = body(list(admin, "?q=" + m + "&limit=2&page=1"));
+    assertThat(page1.path("total").asLong()).isEqualTo(5);
+    assertThat(ids(page1.path("items"))).containsExactlyElementsOf(expected.subList(0, 2));
+    JsonNode page3 = body(list(admin, "?q=" + m + "&limit=2&page=3"));
+    assertThat(ids(page3.path("items"))).containsExactlyElementsOf(expected.subList(4, 5));
+    assertThat(page3.path("nextCursor").isNull()).isTrue();
+    assertThat(page3.path("total").asLong()).isEqualTo(5);
+    // Au-delà de la dernière page : aucune ligne, le total reste juste.
+    JsonNode beyond = body(list(admin, "?q=" + m + "&limit=2&page=9"));
+    assertThat(beyond.path("items")).isEmpty();
+    assertThat(beyond.path("total").asLong()).isEqualTo(5);
+    // total suit le filtre status ; counts reste calculé sans lui.
+    JsonNode suspended = body(list(admin, "?q=" + m + "&status=suspended&limit=2&page=1"));
+    assertThat(suspended.path("total").asLong()).isEqualTo(2);
+    assertThat(suspended.path("counts").path("approved").asInt()).isEqualTo(3);
+    // La pagination par curseur donne aussi le total.
+    assertThat(body(list(admin, "?q=" + m + "&limit=2")).path("total").asLong()).isEqualTo(5);
+
+    MvcResult zero = list(admin, "?page=0");
+    assertThat(status(zero)).isEqualTo(422);
+    assertThat(body(zero).path("errors").get(0).path("code").asString()).isEqualTo("INVALID_PAGE");
+    String cursor = page1.path("nextCursor").asString();
+    MvcResult both = list(admin, "?q=" + m + "&page=2&cursor=" + cursor);
+    assertThat(status(both)).isEqualTo(422);
+    assertThat(body(both).path("errors").get(0).path("field").asString()).isEqualTo("page");
+    assertThat(body(both).path("errors").get(0).path("code").asString())
+        .isEqualTo("PAGE_WITH_CURSOR");
+  }
+
+  @Test
   void listRejectsUnknownFilters() throws Exception {
     UUID admin = admin();
     for (String bad : List.of("status=pending", "role=owner", "profession=astrologer")) {

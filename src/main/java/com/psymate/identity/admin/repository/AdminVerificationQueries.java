@@ -218,10 +218,18 @@ public class AdminVerificationQueries {
    */
   @Transactional(readOnly = true)
   public List<QueueRow> queue(
-      String status, boolean oldestFirst, Long cursorKey, UUID cursorId, int limit) {
-    return practitioners.adminQueue(status, oldestFirst, cursorKey, cursorId, limit).stream()
+      String status, boolean oldestFirst, Long cursorKey, UUID cursorId, Long offset, int limit) {
+    return practitioners
+        .adminQueue(status, oldestFirst, cursorKey, cursorId, offset, limit)
+        .stream()
         .map(AdminVerificationQueries::queueRow)
         .toList();
+  }
+
+  /** Nombre de dossiers de la file pour ce statut. */
+  @Transactional(readOnly = true)
+  public long queueCount(String status) {
+    return practitioners.adminQueueCount(status);
   }
 
   private static QueueRow queueRow(Tuple t) {

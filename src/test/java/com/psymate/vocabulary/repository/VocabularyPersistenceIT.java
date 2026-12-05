@@ -375,6 +375,9 @@ class VocabularyPersistenceIT {
     assertThat(linkTypes.findByCode("inconnu")).isEmpty();
     // G Q112 : un type retiré n'est plus proposé, mais findByCode le lit encore (liens anciens).
     assertThat(types).extracting(LinkTypeView::code).doesNotContain("caused_by");
+    assertThat(linkTypes.retiredLinkTypes())
+        .extracting(LinkTypeView::code)
+        .containsExactly("caused_by", "follows", "part_of");
     assertThat(linkTypes.findByCode("caused_by"))
         .hasValueSatisfying(
             t -> {

@@ -20,8 +20,9 @@ public record GraphEdgeDto(
             description =
                 "Code du type de lien : triggers, treats, worsens, relieves ou co_occurs"
                     + " (référentiel GET /api/vocabulary/link-types). Un lien ancien peut porter"
-                    + " un type retiré de la saisie (caused_by, follows, part_of, G Q112), absent"
-                    + " de ce référentiel : l'afficher comme un lien dirigé ordinaire.",
+                    + " un type retiré de la saisie (caused_by, follows, part_of, G Q112) : son"
+                    + " libellé et son trait se lisent par GET"
+                    + " /api/vocabulary/link-types?retired=true.",
             example = "triggers")
         String linkType,
     @Schema(

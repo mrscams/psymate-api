@@ -27,6 +27,14 @@ public class LinkTypeService implements LinkTypeCatalog {
 
   @Override
   @Transactional(readOnly = true)
+  public List<LinkTypeView> retiredLinkTypes() {
+    return linkTypes.findByActiveFalseOrderBySortOrder().stream()
+        .map(VocabularyViews::linkType)
+        .toList();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public Optional<LinkTypeView> findByCode(String code) {
     return linkTypes.findById(code).map(VocabularyViews::linkType);
   }

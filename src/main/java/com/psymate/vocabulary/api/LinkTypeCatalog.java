@@ -17,6 +17,12 @@ public interface LinkTypeCatalog {
   List<LinkTypeView> activeLinkTypes();
 
   /**
+   * Types retirés de la saisie ({@code active = false}), triés par {@code sortOrder} : pour
+   * afficher le libellé et le trait d'un lien ancien, jamais pour proposer un type.
+   */
+  List<LinkTypeView> retiredLinkTypes();
+
+  /**
    * Type du catalogue par code, <strong>actif ou retiré</strong> : sert à lire un lien existant
    * (libellé, sens, filtre du graphe), y compris un lien ancien dont le type n'est plus proposé.
    * Jamais pour valider une écriture : passer par {@link #activeLinkTypes()}.

@@ -11,11 +11,23 @@ import java.util.List;
             + " cible. Cinq types sont proposés à la saisie (G Q112) : triggers, treats, worsens,"
             + " relieves, co_occurs. Trois types retirés (caused_by, follows, part_of) ne sont"
             + " plus proposés ni acceptés à l'écriture, mais un lien ancien peut encore en porter"
-            + " un.")
+            + " un : ils se lisent par GET /api/vocabulary/link-types?retired=true.")
 public record LinkTypeView(
     @Schema(
-            description = "Code stable du type de lien.",
-            allowableValues = {"triggers", "treats", "worsens", "relieves", "co_occurs"},
+            description =
+                "Code stable du type de lien. Proposés à la saisie : triggers, treats, worsens,"
+                    + " relieves, co_occurs. Retirés (rendus seulement avec retired=true) :"
+                    + " caused_by, follows, part_of.",
+            allowableValues = {
+              "triggers",
+              "treats",
+              "worsens",
+              "relieves",
+              "co_occurs",
+              "caused_by",
+              "follows",
+              "part_of"
+            },
             example = "triggers")
         String code,
     @Schema(

@@ -1333,7 +1333,7 @@ Types d'entrées abrégés : N note · E événement · S situation · F ressent
 | 7 | `follows` | **retiré** | oui | fait suite à | suivi de | N, E, S, F | N, E, S, F | plein fin |
 | 8 | `part_of` | **retiré** | oui | fait partie de | comprend | E, F, N | S, X | plein fin |
 
-Un type retiré (`active = false`) n'est plus proposé par `GET /api/vocabulary/link-types` ni accepté à l'écriture (`422 UNKNOWN_LINK_TYPE`). Sa ligne reste dans `link_type` : un lien déjà posé garde son type et se lit avec le libellé ci-dessus ; aucun lien n'est converti ni supprimé. `co_occurs` est le lien neutre (« je vois un rapport, sans affirmer une cause ») ; en anglais « related to » ; en arabe, `label_ar` reste celui de `V17` tant que le glossaire n'a pas de terme pour « lié à ».
+Un type retiré (`active = false`) n'est plus proposé par `GET /api/vocabulary/link-types` (il se lit par `?retired=true`, pour afficher un lien ancien) ni accepté à l'écriture (`422 UNKNOWN_LINK_TYPE`). Sa ligne reste dans `link_type` : un lien déjà posé garde son type et se lit avec le libellé ci-dessus ; aucun lien n'est converti ni supprimé. `co_occurs` est le lien neutre (« je vois un rapport, sans affirmer une cause ») ; en anglais « related to » ; en arabe, `label_ar` reste celui de `V17` tant que le glossaire n'a pas de terme pour « lié à ».
 
 Seed d'origine (`V02`, jamais modifié) :
 

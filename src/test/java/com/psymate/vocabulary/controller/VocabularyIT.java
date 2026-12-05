@@ -267,6 +267,35 @@ class VocabularyIT {
         .andExpect(jsonPath("$[?(@.code=='part_of')]").doesNotExist());
   }
 
+  /** Lecture des liens anciens : retired=true rend les trois types retirés, et eux seuls. */
+  @Test
+  void retiredLinkTypesAreReadOnDemandWithTheirOriginalLabels() throws Exception {
+    mvc.perform(get("/api/vocabulary/link-types").param("retired", "true").with(auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(3))
+        .andExpect(jsonPath("$[0].code").value("caused_by"))
+        .andExpect(jsonPath("$[0].directed").value(true))
+        .andExpect(jsonPath("$[0].labelFr").value("est causé par"))
+        .andExpect(jsonPath("$[0].inverseLabelFr").value("cause"))
+        .andExpect(jsonPath("$[0].labelEn").value("is caused by"))
+        .andExpect(jsonPath("$[0].labelAr").value("ناتج عن"))
+        .andExpect(jsonPath("$[0].inverseLabelAr").value("يُسبِّب"))
+        .andExpect(jsonPath("$[0].lineStyle").value("solid"))
+        .andExpect(jsonPath("$[1].code").value("follows"))
+        .andExpect(jsonPath("$[1].labelFr").value("fait suite à"))
+        .andExpect(jsonPath("$[1].inverseLabelEn").value("followed by"))
+        .andExpect(jsonPath("$[1].lineStyle").value("thin"))
+        .andExpect(jsonPath("$[2].code").value("part_of"))
+        .andExpect(jsonPath("$[2].labelFr").value("fait partie de"))
+        .andExpect(jsonPath("$[2].inverseLabelFr").value("comprend"))
+        .andExpect(jsonPath("$[2].allowedTargetTypes.length()").value(2));
+    // Le défaut et retired=false restent la liste proposée à la saisie.
+    mvc.perform(get("/api/vocabulary/link-types").param("retired", "false").with(auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(5))
+        .andExpect(jsonPath("$[4].code").value("co_occurs"));
+  }
+
   /** V19 ne supprime rien : les trois types retirés restent en base, inactifs, libellés intacts. */
   @Test
   void retiredLinkTypesStayInTheTableInactiveWithTheirLabels() {

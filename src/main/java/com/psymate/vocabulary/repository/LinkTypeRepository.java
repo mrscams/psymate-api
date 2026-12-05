@@ -11,4 +11,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface LinkTypeRepository extends JpaRepository<LinkType, String> {
 
   List<LinkType> findByActiveTrueOrderBySortOrder();
+
+  List<LinkType> findByActiveFalseOrderBySortOrder();
 }

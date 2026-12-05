@@ -29,8 +29,8 @@ public record LinkDto(
                 "Code du type de lien : triggers, treats, worsens, relieves ou co_occurs."
                     + " Toujours le code du sens source vers cible, jamais un type passif. Un"
                     + " lien ancien peut porter un type retiré de la saisie (caused_by, follows,"
-                    + " part_of, G Q112), absent de GET /api/vocabulary/link-types : label et"
-                    + " sentence restent renseignés.",
+                    + " part_of, G Q112), rendu par GET /api/vocabulary/link-types seulement"
+                    + " avec retired=true : label et sentence restent renseignés.",
             example = "triggers")
         String linkType,
     @Schema(

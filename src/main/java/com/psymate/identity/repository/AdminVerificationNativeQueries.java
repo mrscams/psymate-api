@@ -18,9 +18,13 @@ public interface AdminVerificationNativeQueries {
    * du praticien à défaut, tronquée à la milliseconde.
    *
    * @param cursorKey clé de tri du curseur en millisecondes, null pour la première page
+   * @param offset dossiers sautés (pagination par numéro de page), null sinon
    */
   List<Tuple> adminQueue(
-      String status, boolean oldestFirst, Long cursorKey, UUID cursorId, int limit);
+      String status, boolean oldestFirst, Long cursorKey, UUID cursorId, Long offset, int limit);
+
+  /** Nombre de dossiers de la file pour ce statut, sans pagination. */
+  long adminQueueCount(String status);
 
   /**
    * Dossiers under_review (colonnes : display_name, profession, submitted_at), plus anciens

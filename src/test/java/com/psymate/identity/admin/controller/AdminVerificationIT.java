@@ -421,6 +421,40 @@ class AdminVerificationIT {
   }
 
   @Test
+  void queuePaginatesByPageNumberWithTheTotal() throws Exception {
+    Instant now = Instant.now();
+    UUID second = queued("Dr Deuxieme", "under_review", now.minus(Duration.ofHours(2)));
+    UUID first = queued("Dr Premier", "under_review", now.minus(Duration.ofHours(3)));
+    UUID third = queued("Dr Troisieme", "under_review", now.minus(Duration.ofHours(1)));
+    queued("Dr Complement", "needs_more", now.minus(Duration.ofHours(4)));
+    UUID adminId = admin();
+
+    JsonNode page1 = body(list(adminId, "?limit=2&page=1"));
+    assertThat(page1.path("total").asLong()).isEqualTo(3);
+    assertThat(page1.path("items")).hasSize(2);
+    assertThat(page1.path("items").get(0).path("practitionerId").asString())
+        .isEqualTo(first.toString());
+    assertThat(page1.path("items").get(1).path("practitionerId").asString())
+        .isEqualTo(second.toString());
+    JsonNode page2 = body(list(adminId, "?limit=2&page=2"));
+    assertThat(page2.path("items")).hasSize(1);
+    assertThat(page2.path("items").get(0).path("practitionerId").asString())
+        .isEqualTo(third.toString());
+    assertThat(page2.path("nextCursor").isNull()).isTrue();
+    // total suit le statut demandé.
+    assertThat(body(list(adminId, "?status=needs_more&page=1")).path("total").asLong())
+        .isEqualTo(1);
+
+    MvcResult zero = list(adminId, "?page=0");
+    assertThat(status(zero)).isEqualTo(422);
+    assertThat(body(zero).path("errors").get(0).path("code").asString()).isEqualTo("INVALID_PAGE");
+    MvcResult both = list(adminId, "?page=2&cursor=" + page1.path("nextCursor").asString());
+    assertThat(status(both)).isEqualTo(422);
+    assertThat(body(both).path("errors").get(0).path("code").asString())
+        .isEqualTo("PAGE_WITH_CURSOR");
+  }
+
+  @Test
   void queueFallsBackToUpdatedAtWhenThereIsNoSubmissionEvent() throws Exception {
     UUID noEvent = queued("Dr Sans Evenement", "under_review", null);
     JsonNode items = body(list(admin(), "")).path("items");

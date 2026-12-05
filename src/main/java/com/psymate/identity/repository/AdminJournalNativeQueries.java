@@ -20,6 +20,7 @@ public interface AdminJournalNativeQueries {
    * garantit que kind ne contient ni % ni _. Un critère null est ignoré.
    *
    * @param cursorKey clé de tri du curseur en millisecondes, null pour la première page
+   * @param offset lignes sautées (pagination par numéro de page), null sinon
    */
   List<Tuple> adminJournal(
       String kind,
@@ -29,5 +30,9 @@ public interface AdminJournalNativeQueries {
       Instant to,
       Long cursorKey,
       UUID cursorId,
+      Long offset,
       int limit);
+
+  /** Nombre de lignes du journal pour les mêmes critères, sans pagination. */
+  long adminJournalCount(String kind, UUID practitionerId, UUID actorId, Instant from, Instant to);
 }

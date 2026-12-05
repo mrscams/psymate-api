@@ -20,7 +20,7 @@ class AdminVerificationNativeQueriesImpl implements AdminVerificationNativeQueri
   /** La direction et l'opérateur viennent de constantes, jamais de l'entrée. */
   @Override
   public List<Tuple> adminQueue(
-      String status, boolean oldestFirst, Long cursorKey, UUID cursorId, int limit) {
+      String status, boolean oldestFirst, Long cursorKey, UUID cursorId, Long offset, int limit) {
     String op = oldestFirst ? ">" : "<";
     String dir = oldestFirst ? "asc" : "desc";
     StringBuilder sql = new StringBuilder();
@@ -45,11 +45,28 @@ class AdminVerificationNativeQueriesImpl implements AdminVerificationNativeQueri
     }
     sql.append(" order by t.sort_key ").append(dir).append(", t.id ").append(dir);
     sql.append(" limit :limit");
+    if (offset != null) {
+      sql.append(" offset :offset");
+    }
     Query query = em.createNativeQuery(sql.toString(), Tuple.class).setParameter("status", status);
     if (cursorKey != null) {
       query.setParameter("key", cursorKey).setParameter("cid", cursorId);
     }
+    if (offset != null) {
+      query.setParameter("offset", offset);
+    }
     return tuples(query.setParameter("limit", limit));
+  }
+
+  @Override
+  public long adminQueueCount(String status) {
+    Object n =
+        em.createNativeQuery(
+                "select count(*) from practitioner p where p.role <> 'admin'"
+                    + " and p.verification_status = :status")
+            .setParameter("status", status)
+            .getSingleResult();
+    return ((Number) n).longValue();
   }
 
   @Override

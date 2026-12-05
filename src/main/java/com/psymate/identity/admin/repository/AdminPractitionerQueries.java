@@ -93,7 +93,7 @@ public class AdminPractitionerQueries {
 
   /** Page triée par création décroissante, puis identifiant décroissant. Une seule requête. */
   @Transactional(readOnly = true)
-  public List<AccountRow> list(Filter f, Position cursor, int limit) {
+  public List<AccountRow> list(Filter f, Position cursor, Long offset, int limit) {
     return practitioners
         .adminAccounts(
             f.q(),
@@ -102,10 +102,17 @@ public class AdminPractitionerQueries {
             f.profession(),
             cursor == null ? null : cursor.key(),
             cursor == null ? null : cursor.id(),
+            offset,
             limit)
         .stream()
         .map(AdminPractitionerQueries::map)
         .toList();
+  }
+
+  /** Nombre de comptes pour les mêmes critères, statut compris, sans pagination. */
+  @Transactional(readOnly = true)
+  public long total(Filter f) {
+    return practitioners.adminAccountsCount(f.q(), f.status(), f.role(), f.profession());
   }
 
   /** Nombre de comptes par statut suivi, hors filtre de statut. */

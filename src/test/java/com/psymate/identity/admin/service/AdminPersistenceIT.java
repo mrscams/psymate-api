@@ -352,16 +352,18 @@ class AdminPersistenceIT extends AbstractAccountsIT {
     stats.setStatisticsEnabled(true);
     try {
       long before = stats.getPrepareStatementCount();
-      var queue = verifications.list("under_review", "oldest", null, 50);
+      var queue = verifications.list("under_review", "oldest", null, null, 50);
       assertThat(queue.items().size()).isGreaterThanOrEqualTo(12);
-      assertThat(stats.getPrepareStatementCount() - before).as("file de vérification").isEqualTo(1);
+      assertThat(stats.getPrepareStatementCount() - before)
+          .as("file de vérification : la page puis le total")
+          .isEqualTo(2);
 
       before = stats.getPrepareStatementCount();
-      var list = accounts.list(marker, null, null, null, null, 50);
+      var list = accounts.list(marker, null, null, null, null, null, 50);
       assertThat(list.items()).hasSize(16);
       assertThat(stats.getPrepareStatementCount() - before)
-          .as("liste des comptes : la page puis les compteurs")
-          .isEqualTo(2);
+          .as("liste des comptes : la page, les compteurs et le total")
+          .isEqualTo(3);
 
       before = stats.getPrepareStatementCount();
       var page = appeals.list("open", null, 50);
@@ -369,9 +371,11 @@ class AdminPersistenceIT extends AbstractAccountsIT {
       assertThat(stats.getPrepareStatementCount() - before).as("recours").isEqualTo(1);
 
       before = stats.getPrepareStatementCount();
-      var entries = journal.list(null, null, null, null, null, null, 50);
+      var entries = journal.list(null, null, null, null, null, null, null, 50);
       assertThat(entries.items().size()).isGreaterThanOrEqualTo(4);
-      assertThat(stats.getPrepareStatementCount() - before).as("journal").isEqualTo(1);
+      assertThat(stats.getPrepareStatementCount() - before)
+          .as("journal : la page puis le total")
+          .isEqualTo(2);
 
       before = stats.getPrepareStatementCount();
       var detail = accounts.get(withAppeals);

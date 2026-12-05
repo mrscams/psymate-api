@@ -21,6 +21,7 @@ public interface AdminPractitionerNativeQueries {
    * sort_key). Un critère null est ignoré ; {@code q} est le texte brut de la recherche.
    *
    * @param cursorKey clé de tri du curseur en millisecondes, null pour la première page
+   * @param offset comptes sautés (pagination par numéro de page), null sinon
    */
   List<Tuple> adminAccounts(
       String q,
@@ -29,7 +30,11 @@ public interface AdminPractitionerNativeQueries {
       String profession,
       Long cursorKey,
       UUID cursorId,
+      Long offset,
       int limit);
+
+  /** Nombre de comptes pour les mêmes critères (statut compris), sans pagination. */
+  long adminAccountsCount(String q, String status, String role, String profession);
 
   /** Nombre de comptes par statut, hors filtre de statut (statuts absents omis). */
   Map<String, Integer> adminStatusCounts(String q, String role, String profession);

@@ -67,8 +67,9 @@ class AdminVerificationController {
           needs_more (complément demandé). Triés par date de soumission, à défaut par dernière \
           mise à jour du compte : du plus ancien (oldest, par défaut) au plus récent (newest). \
           overdue signale un dossier under_review en attente depuis plus de 2 jours ouvrés. \
-          Pagination par curseur opaque : limit 50 par défaut, bornée à 1..200 sans erreur ; \
-          nextCursor est null sur la dernière page.""")
+          Deux paginations au choix : par curseur opaque (cursor ; nextCursor null sur la \
+          dernière page) ou par numéro de page (page, à partir de 1) ; limit 50 par défaut, \
+          bornée à 1..200 sans erreur. total donne le nombre de dossiers du statut demandé.""")
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Page de la file."),
     @ApiResponse(
@@ -76,7 +77,8 @@ class AdminVerificationController {
         description =
             "VALIDATION_FAILED avec errors[] {field, code, message} ; codes de champ :"
                 + " INVALID_STATUS (status, autre que under_review ou needs_more), INVALID_SORT"
-                + " (sort, autre que oldest ou newest), INVALID_CURSOR (cursor illisible).",
+                + " (sort, autre que oldest ou newest), INVALID_CURSOR (cursor illisible),"
+                + " INVALID_PAGE (page inférieur à 1), PAGE_WITH_CURSOR (page et cursor ensemble).",
         content =
             @Content(
                 mediaType = "application/problem+json",
@@ -113,13 +115,22 @@ class AdminVerificationController {
           String cursor,
       @Parameter(
               description =
+                  "Numéro de la page à lire, 1 pour la première (pagination par numéro, avec"
+                      + " total) ; ne se combine pas avec cursor (422 PAGE_WITH_CURSOR). Inférieur"
+                      + " à 1 : 422 INVALID_PAGE. Au-delà de la dernière page : items vide.",
+              schema = @Schema(type = "integer", format = "int32", minimum = "1"),
+              example = "2")
+          @RequestParam(required = false)
+          Integer page,
+      @Parameter(
+              description =
                   "Nombre maximal de dossiers par page : 50 par défaut, ramené dans l'intervalle"
                       + " 1 à 200 sans erreur.",
               schema = @Schema(type = "integer", format = "int32", defaultValue = "50"),
               example = "50")
           @RequestParam(required = false)
           Integer limit) {
-    return service.list(status, sort, cursor, limit);
+    return service.list(status, sort, cursor, page, limit);
   }
 
   @GetMapping("/{practitionerId}")

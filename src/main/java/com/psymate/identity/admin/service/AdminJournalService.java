@@ -50,6 +50,7 @@ public class AdminJournalService {
       String from,
       String to,
       String cursor,
+      Integer page,
       Integer limit) {
     String k = kind == null || kind.isBlank() ? null : kind.trim();
     if (k != null && !KIND.matcher(k).matches()) {
@@ -60,18 +61,19 @@ public class AdminJournalService {
     UUID actor = uuid("actorId", actorId);
     Instant fromAt = date("from", from, false);
     Instant toAt = date("to", to, true);
+    Integer number = AdminCursors.page(page, cursor);
     Position position = AdminCursors.decode(cursor);
     int max = AdminCursors.limit(limit);
-    List<JournalRow> rows =
-        repo.page(new Filter(k, practitioner, actor, fromAt, toAt), position, max + 1);
+    Filter filter = new Filter(k, practitioner, actor, fromAt, toAt);
+    List<JournalRow> rows = repo.page(filter, position, AdminCursors.offset(number, max), max + 1);
     boolean more = rows.size() > max;
-    List<JournalRow> page = more ? rows.subList(0, max) : rows;
+    List<JournalRow> shown = more ? rows.subList(0, max) : rows;
     String next = null;
     if (more) {
-      JournalRow last = page.get(page.size() - 1);
+      JournalRow last = shown.get(shown.size() - 1);
       next = AdminCursors.encode(last.at(), last.id());
     }
-    return new JournalDto(page.stream().map(this::item).toList(), next);
+    return new JournalDto(shown.stream().map(this::item).toList(), next, repo.count(filter));
   }
 
   private JournalItemDto item(JournalRow r) {

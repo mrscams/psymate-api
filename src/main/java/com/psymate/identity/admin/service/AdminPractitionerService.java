@@ -98,7 +98,13 @@ public class AdminPractitionerService {
 
   @Transactional(readOnly = true)
   public AccountListDto list(
-      String q, String status, String role, String profession, String cursor, Integer limit) {
+      String q,
+      String status,
+      String role,
+      String profession,
+      String cursor,
+      Integer page,
+      Integer limit) {
     String search = q == null || q.isBlank() ? null : q.trim();
     if (search != null && !SEARCH.matcher(search).matches()) {
       throw AdminException.fields(new FieldError("q", "TOO_LONG", "admin.error.toolong"));
@@ -115,20 +121,24 @@ public class AdminPractitionerService {
       throw AdminException.fields(
           new FieldError("profession", "INVALID_PROFESSION", "admin.error.accounts.profession"));
     }
+    Integer number = AdminCursors.page(page, cursor);
     Position position = AdminCursors.decode(cursor);
     int max = AdminCursors.limit(limit);
     Filter filter = new Filter(search, status, role, profession);
-    List<AccountRow> rows = repo.list(filter, position, max + 1);
+    List<AccountRow> rows = repo.list(filter, position, AdminCursors.offset(number, max), max + 1);
     boolean more = rows.size() > max;
-    List<AccountRow> page = more ? rows.subList(0, max) : rows;
+    List<AccountRow> shown = more ? rows.subList(0, max) : rows;
     Instant now = clock.instant();
     String next = null;
     if (more) {
-      AccountRow last = page.get(page.size() - 1);
+      AccountRow last = shown.get(shown.size() - 1);
       next = AdminCursors.encode(last.sortKey(), last.id());
     }
     return new AccountListDto(
-        page.stream().map(r -> item(r, now)).toList(), next, repo.counts(filter));
+        shown.stream().map(r -> item(r, now)).toList(),
+        next,
+        repo.counts(filter),
+        repo.total(filter));
   }
 
   @Transactional(readOnly = true)

@@ -75,6 +75,7 @@ class AdminPractitionerNativeQueriesImpl implements AdminPractitionerNativeQueri
       String profession,
       Long cursorKey,
       UUID cursorId,
+      Long offset,
       int limit) {
     Map<String, Object> params = new HashMap<>();
     StringBuilder sql =
@@ -92,7 +93,18 @@ class AdminPractitionerNativeQueriesImpl implements AdminPractitionerNativeQueri
     }
     sql.append(" order by date_trunc('milliseconds', p.created_at) desc, p.id desc limit :limit");
     params.put("limit", limit);
+    if (offset != null) {
+      sql.append(" offset :offset");
+      params.put("offset", offset);
+    }
     return tuples(bind(em.createNativeQuery(sql.toString(), Tuple.class), params));
+  }
+
+  @Override
+  public long adminAccountsCount(String q, String status, String role, String profession) {
+    Map<String, Object> params = new HashMap<>();
+    String sql = "select count(*) from practitioner p" + where(q, status, role, profession, params);
+    return ((Number) bind(em.createNativeQuery(sql), params).getSingleResult()).longValue();
   }
 
   @Override

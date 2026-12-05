@@ -41,6 +41,30 @@ public final class AdminCursors {
     }
   }
 
+  /**
+   * Numéro de page demandé (1 pour la première), null sans paramètre page. 422 INVALID_PAGE sous 1,
+   * PAGE_WITH_CURSOR si un curseur est aussi donné (deux façons de paginer qui ne se combinent
+   * pas).
+   */
+  public static Integer page(Integer page, String cursor) {
+    if (page == null) {
+      return null;
+    }
+    if (page < 1) {
+      throw AdminException.fields(new FieldError("page", "INVALID_PAGE", "admin.error.page"));
+    }
+    if (cursor != null && !cursor.isBlank()) {
+      throw AdminException.fields(
+          new FieldError("page", "PAGE_WITH_CURSOR", "admin.error.pageWithCursor"));
+    }
+    return page;
+  }
+
+  /** Lignes à sauter pour la page demandée ; null sans numéro de page. */
+  public static Long offset(Integer page, int limit) {
+    return page == null ? null : (long) (page - 1) * limit;
+  }
+
   public static String encode(Instant sortKey, UUID id) {
     return Base64.getUrlEncoder()
         .withoutPadding()
